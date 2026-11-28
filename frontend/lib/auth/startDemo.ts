@@ -1,4 +1,5 @@
-import { fetchCsrfToken } from "@/lib/api/csrfToken";
+import { lookUpCsrfToken } from "@/lib/api/csrfToken";
+import { reportExpiredDemoSession, reportStaleDemoSession } from "@/lib/api/sessionExpired";
 
 export type DemoRole = "author" | "reader";
 
@@ -12,7 +13,7 @@ const resultByStatus: Partial<Record<number, DemoStartResult>> = {
 };
 
 export async function startDemo(role: DemoRole): Promise<DemoStartResult> {
-  const token = await fetchCsrfToken({ allowExpiredSession: true });
+  const { token, expired } = await lookUpCsrfToken();
   if (token === null) {
     return false;
   }
@@ -22,5 +23,14 @@ export async function startDemo(role: DemoRole): Promise<DemoStartResult> {
     headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-TOKEN": token },
     body: JSON.stringify({ role }),
   });
-  return resultByStatus[response.status] ?? false;
+  if (reportExpiredDemoSession(response)) {
+    return false;
+  }
+  const result = resultByStatus[response.status] ?? false;
+  // 期限切れのタブで始め直しに失敗しても(上限など)、ログイン中の表示を残さない。
+  // 失敗の案内を消さないよう、移動せずにレイアウトだけ作り直す(AC-F9-4)
+  if (result !== true && expired) {
+    reportStaleDemoSession();
+  }
+  return result;
 }

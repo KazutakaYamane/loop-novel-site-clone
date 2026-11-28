@@ -1,6 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { DEMO_SESSION_EXPIRED_EVENT } from "@/lib/api/sessionExpired";
+import { DEMO_SESSION_EXPIRED_EVENT, DEMO_SESSION_STALE_EVENT } from "@/lib/api/sessionExpired";
 import { RestartDemoNotice } from "./RestartDemoNotice";
 import { WatchDemoSession } from "./WatchDemoSession";
 
@@ -115,5 +115,17 @@ test("an expired operation navigates to the login page or refreshes that page if
 
   loginView.unmount();
   act(() => window.dispatchEvent(new Event(DEMO_SESSION_EXPIRED_EVENT)));
+  expect(state.router.refresh).toHaveBeenCalledOnce();
+});
+
+test("@AC-F9-4 a stale session found by a failed demo login refreshes the layout without leaving the page", () => {
+  const view = render(<WatchDemoSession />);
+
+  act(() => window.dispatchEvent(new Event(DEMO_SESSION_STALE_EVENT)));
+  expect(state.router.refresh).toHaveBeenCalledOnce();
+  expect(state.router.replace).not.toHaveBeenCalled();
+
+  view.unmount();
+  act(() => window.dispatchEvent(new Event(DEMO_SESSION_STALE_EVENT)));
   expect(state.router.refresh).toHaveBeenCalledOnce();
 });

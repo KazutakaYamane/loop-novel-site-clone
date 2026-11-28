@@ -166,3 +166,72 @@ test("selecting home while already on the reader home page detects an expired se
       await other.close();
     }
   });
+
+test("a demo login rejected because the session expired during submission shows how to restart",
+  { tag: "@AC-F9-4" }, async ({ page, browser, baseURL }) => {
+    await page.goto("/");
+    const start = page.getByRole("main").getByRole("button", { name: "デモ読者として始める" });
+    await start.click();
+    const currentUser = page.getByRole("banner").getByTestId("current-user");
+    await expect(currentUser).toBeVisible();
+
+    const other = await newClient(browser, baseURL, uniqueClientAddress());
+    try {
+      await other.addCookies(await page.context().cookies());
+      const logoutPage = await other.newPage();
+      await logoutPage.goto("/");
+      const header = logoutPage.getByRole("banner");
+      await page.route("**/api/demo-sessions", async (route) => {
+        await header.getByRole("button", { name: "ログアウト" }).click();
+        await expect(header.getByRole("link", { name: "ログイン" })).toBeVisible();
+        await route.continue();
+      });
+
+      const response = page.waitForResponse((response) => response.url().endsWith("/api/demo-sessions"));
+      await start.click();
+      expect((await response).status()).toBe(419);
+      await expect(page.getByRole("link", { name: "デモを始め直す" })).toBeVisible();
+      await expect(currentUser).toHaveCount(0);
+    } finally {
+      await other.close();
+    }
+  });
+
+test("a rate-limited restart from an expired tab shows both the limit and the signed-out state",
+  { tag: "@AC-F9-4" }, async ({ page, browser, baseURL, clientAddress }) => {
+    await page.goto("/");
+    const start = page.getByRole("main").getByRole("button", { name: "デモ読者として始める" });
+    await start.click();
+    const currentUser = page.getByRole("banner").getByTestId("current-user");
+    await expect(currentUser).toBeVisible();
+
+    // 同じ IP の別のブラウザで、1 時間 10 回のデモログインの残りを使い切る
+    const sameAddress = await newClient(browser, baseURL, clientAddress);
+    const other = await newClient(browser, baseURL, uniqueClientAddress());
+    try {
+      const sameAddressPage = await sameAddress.newPage();
+      for (let i = 2; i <= 10; i++) {
+        await sameAddressPage.goto("/");
+        await sameAddressPage.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+        await expect(sameAddressPage.getByRole("banner").getByTestId("current-user")).toBeVisible();
+        await sameAddress.clearCookies();
+      }
+
+      await other.addCookies(await page.context().cookies());
+      const logoutPage = await other.newPage();
+      await logoutPage.goto("/");
+      const header = logoutPage.getByRole("banner");
+      await header.getByRole("button", { name: "ログアウト" }).click();
+      await expect(header.getByRole("link", { name: "ログイン" })).toBeVisible();
+
+      const response = page.waitForResponse((response) => response.url().endsWith("/api/demo-sessions"));
+      await start.click();
+      expect((await response).status()).toBe(429);
+      await expect(page.getByRole("main").getByRole("alert")).toContainText("上限");
+      await expect(page.getByRole("link", { name: "デモを始め直す" })).toBeVisible();
+      await expect(currentUser).toHaveCount(0);
+    } finally {
+      await sameAddress.close();
+      await other.close();
+    }
+  });

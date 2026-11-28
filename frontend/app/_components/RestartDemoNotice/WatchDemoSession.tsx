@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { DEMO_SESSION_EXPIRED_EVENT } from "@/lib/api/sessionExpired";
+import { DEMO_SESSION_EXPIRED_EVENT, DEMO_SESSION_STALE_EVENT } from "@/lib/api/sessionExpired";
 
 export function WatchDemoSession() {
   const pathname = usePathname();
@@ -31,6 +31,15 @@ export function WatchDemoSession() {
     window.addEventListener(DEMO_SESSION_EXPIRED_EVENT, showRestartNotice);
     return () => window.removeEventListener(DEMO_SESSION_EXPIRED_EVENT, showRestartNotice);
   }, [pathname, router]);
+
+  useEffect(() => {
+    function refreshLayout() {
+      router.refresh();
+    }
+
+    window.addEventListener(DEMO_SESSION_STALE_EVENT, refreshLayout);
+    return () => window.removeEventListener(DEMO_SESSION_STALE_EVENT, refreshLayout);
+  }, [router]);
 
   return null;
 }

@@ -3,7 +3,7 @@ import { logOut } from "@/lib/auth/logout";
 import { startDemo } from "@/lib/auth/startDemo";
 import { fetchCsrfToken } from "./csrfToken";
 import { saveEpisode } from "./episodeMutations";
-import { DEMO_SESSION_EXPIRED_EVENT, isDemoSessionExpired } from "./sessionExpired";
+import { DEMO_SESSION_EXPIRED_EVENT, DEMO_SESSION_STALE_EVENT, isDemoSessionExpired } from "./sessionExpired";
 import { createWork } from "./workMutations";
 
 const expiryHeaders = { "X-Demo-Session-Expired": "1" };
@@ -43,7 +43,8 @@ test.each([
   ["episode save", () => saveEpisode(1, 2, { title: "話", body: "本文" })],
   ["work creation", () => createWork({ title: "作品", introduction: "" })],
   ["logout", () => logOut()],
-] satisfies [string, () => Promise<unknown>][])("a session expiring during %s still redirects to login", async (_label, submit) => {
+  ["demo login", () => startDemo("reader")],
+] satisfies [string, () => Promise<unknown>][])("@AC-F9-4 a session expiring during %s still redirects to login", async (_label, submit) => {
   const dispatchEvent = vi.fn();
   vi.stubGlobal("window", { dispatchEvent });
   const fetchApi = vi.fn<typeof fetch>()
@@ -61,4 +62,30 @@ test.each([
   } else {
     expect(result).toBe(false);
   }
+});
+
+test.each([
+  [429, "rate-limited", [DEMO_SESSION_STALE_EVENT]],
+  [500, false, [DEMO_SESSION_STALE_EVENT]],
+  [201, true, []],
+] as const)("@AC-F9-4 a demo login answered %i from an expired session reports the stale layout only when it fails", async (status, expected, events) => {
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal("window", { dispatchEvent });
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ token: "guest-token" }, { headers: expiryHeaders }))
+    .mockResolvedValueOnce(new Response(null, { status })));
+
+  await expect(startDemo("reader")).resolves.toBe(expected);
+  expect(dispatchEvent.mock.calls.map(([event]) => event.type)).toEqual(events);
+});
+
+test("a failed demo login from a live or guest session does not refresh the layout", async () => {
+  const dispatchEvent = vi.fn();
+  vi.stubGlobal("window", { dispatchEvent });
+  vi.stubGlobal("fetch", vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json({ token: "guest-token" }))
+    .mockResolvedValueOnce(new Response(null, { status: 429 })));
+
+  await expect(startDemo("reader")).resolves.toBe("rate-limited");
+  expect(dispatchEvent).not.toHaveBeenCalled();
 });
