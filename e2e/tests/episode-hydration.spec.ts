@@ -3,9 +3,12 @@ import { expect, test } from "../support/clientAddress";
 
 async function expectEditorToWaitForHydration(page: Page, path: string, editingDraft: boolean) {
   const scripts = "**/_next/static/**/*.js";
-  const { promise, resolve } = Promise.withResolvers<void>();
+  let releaseScripts = () => {};
+  const scriptsReady = new Promise<void>((resolve) => {
+    releaseScripts = resolve;
+  });
   await page.route(scripts, async (route) => {
-    await promise;
+    await scriptsReady;
     await route.continue();
   });
 
@@ -25,7 +28,7 @@ async function expectEditorToWaitForHydration(page: Page, path: string, editingD
     expect(await title.isDisabled(), "title before hydration").toBe(true);
     expect(await body.isDisabled(), "body before hydration").toBe(true);
   } finally {
-    resolve();
+    releaseScripts();
     await page.unrouteAll({ behavior: "wait" });
   }
 
