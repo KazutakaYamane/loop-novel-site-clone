@@ -93,6 +93,18 @@ Compose の `scheduler` が毎日 04:00 (日本時間) にデモをシードの�
 docker compose exec app php artisan app:reset --isolated=1
 ```
 
+## 性能を測る
+
+話ページの p95 とスループットを k6(`grafana/k6` のコンテナ)で測る。`scripts/worktree-setup.sh` で起動した worktree で実行する。話ページを測るときは、web のイメージで Next.js の本番ビルドを別のコンテナに立ててから測り、終わったら消す(開発用の `web` の `.next` には触れない)。結果は JSON で標準出力に出る。条件と結果の記録は [docs/performance.md](docs/performance.md)。
+
+```bash
+perf/k6/run.sh                          # 話ページ(10 仮想ユーザー、ウォームアップ 10 秒、計測 30 秒)
+VUS=50 DURATION=60s WARMUP=15s perf/k6/run.sh
+TARGET=api perf/k6/run.sh               # Laravel の公開 API だけ
+```
+
+話ページは Next.js のサーバーにキャッシュされ、話の公開・作品の設定の保存・リセットの後に Laravel が捨てさせる([docs/adr/0035](docs/adr/0035-episode-page-cache.md))。
+
 ## チェックを手元で動かす
 
 CI と同じものを手元で動かせる。CI のジョブの名前と中身は [docs/harness/README.md](docs/harness/README.md) の「CI のジョブ」にある。

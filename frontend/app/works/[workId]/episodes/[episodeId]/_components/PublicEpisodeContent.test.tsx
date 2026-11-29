@@ -1,10 +1,13 @@
 import { render, screen, within } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
+import { cacheTag } from "next/cache";
 import { fetchPublicEpisode, type PublicEpisode } from "@/lib/api/publicWorks";
+import { PUBLIC_PAGES_TAG } from "@/lib/cache/publicPages";
 import { PublicEpisodeContent } from "./PublicEpisodeContent";
 import { generateMetadata } from "../layout";
 
 vi.mock("@/lib/api/publicWorks", () => ({ fetchPublicEpisode: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 const params = Promise.resolve({ workId: "4", episodeId: "12" });
 const episode: PublicEpisode = {
@@ -18,6 +21,18 @@ const episode: PublicEpisode = {
 
 beforeEach(() => {
   vi.mocked(fetchPublicEpisode).mockReset();
+  vi.mocked(cacheTag).mockClear();
+});
+
+test("reads the episode and its metadata through the public page cache", async () => {
+  vi.mocked(fetchPublicEpisode).mockResolvedValue(episode);
+
+  render(await PublicEpisodeContent({ params }));
+  expect(cacheTag).toHaveBeenCalledTimes(1);
+  await generateMetadata({ params, children: null });
+
+  expect(cacheTag).toHaveBeenCalledTimes(2);
+  expect(cacheTag).toHaveBeenLastCalledWith(PUBLIC_PAGES_TAG);
 });
 
 test("shows the work, the episode, and links to the adjacent episodes", async () => {
