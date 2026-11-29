@@ -36,3 +36,4 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - ブラウザから Laravel の更新の操作を呼ぶときは、`lib/api/csrfToken.ts` の `fetchCsrfToken()` でトークンを取る(docs/adr/0015)。
 - `page.tsx` は default と `metadata` だけを export する。cookie を付けて Laravel から読むページは、読む部分を `_components/` の async な部品にして、ページの中の `Suspense` で包む。`app/my/layout.tsx` の `Suspense` だけでは、画面を移るときに Next.js が「uncached data」のエラーを出す。
 - Laravel の確かめのエラー(422 の `errors`)は、項目の下に `app/my/works/_components/FieldError/` で出し、入力欄と `aria-describedby`・`aria-invalid` で結ぶ。上限を超えた入力を `maxlength` で止めない(docs/adr/0019)。
+- 話ページは公開 API を `lib/cache/publicEpisode.ts` の `cachedPublicEpisode()` から読む。`lib/api/publicWorks.ts` の取得処理は `no-store` のまま使い、そこにキャッシュを足さない。キャッシュを足すときは `PUBLIC_PAGES_TAG` を付け、Laravel の破棄(`app/internal/revalidate`)で消えるようにする(docs/adr/0035)。

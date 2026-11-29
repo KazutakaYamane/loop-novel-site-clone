@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Episodes;
 
+use App\Caching\PublicPageCache;
 use App\Enums\EpisodeStatus;
 use App\Exceptions\EpisodeAlreadyPublished;
 use App\Models\Episode;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 // 下書きを、フォームの内容で保存して公開する。本文が空でないことは呼ぶ側(PublishEpisodeRequest)が確かめる
 final class PublishEpisode
 {
+    public function __construct(private readonly PublicPageCache $publicPages) {}
+
     public function handle(Episode $episode, string $title, string $body): Episode
     {
         return DB::transaction(function () use ($episode, $title, $body) {
@@ -24,6 +27,7 @@ final class PublishEpisode
             $locked->status = EpisodeStatus::Published;
             $locked->published_at = now();
             $locked->save();
+            $this->publicPages->invalidate();
 
             return $locked;
         });

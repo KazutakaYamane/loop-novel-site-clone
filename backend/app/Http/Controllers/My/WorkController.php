@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\My;
 
+use App\Caching\PublicPageCache;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\My\StoreWorkRequest;
 use App\Http\Requests\My\UpdateWorkRequest;
@@ -51,18 +52,20 @@ final class WorkController extends Controller
         return new JsonResponse((new WorkResource($work->load('tags')))->resolve($request));
     }
 
-    public function update(UpdateWorkRequest $request, Work $work): JsonResponse
+    public function update(UpdateWorkRequest $request, Work $work, PublicPageCache $publicPages): JsonResponse
     {
         Gate::authorize('update', $work);
 
         // 同じ作品への保存が重なっても、タグの並びが混ざったり一意の制約で落ちたりしないよう、作品の行を固定して置き換える
-        $saved = DB::transaction(function () use ($request, $work) {
+        $saved = DB::transaction(function () use ($request, $work, $publicPages) {
             $locked = Work::query()->whereKey($work->id)->lockForUpdate()->sole();
             $locked->update($request->settings());
             $locked->tags()->delete();
             foreach ($request->tagNames() as $position => $name) {
                 $locked->tags()->create(['position' => $position, 'name' => $name]);
             }
+            // 話ページは作品のタイトルと紹介文を出す
+            $publicPages->invalidate();
 
             return $locked;
         });

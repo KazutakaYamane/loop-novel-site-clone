@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { fetchPublicEpisode } from "@/lib/api/publicWorks";
+import { cachedPublicEpisode } from "@/lib/cache/publicEpisode";
 
 export async function generateMetadata({ params }: LayoutProps<"/works/[workId]/episodes/[episodeId]">): Promise<Metadata> {
   const { workId, episodeId } = await params;
-  const episode = await fetchPublicEpisode(workId, episodeId);
+  const episode = await cachedPublicEpisode(workId, episodeId);
   if (episode === null) {
     return {};
   }

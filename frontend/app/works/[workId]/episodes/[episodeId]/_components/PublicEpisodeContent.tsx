@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchPublicEpisode } from "@/lib/api/publicWorks";
+import { cachedPublicEpisode } from "@/lib/cache/publicEpisode";
 import { EpisodeBody } from "./EpisodeBody/EpisodeBody";
 import styles from "../page.module.css";
 
 export async function PublicEpisodeContent({ params }: Pick<PageProps<"/works/[workId]/episodes/[episodeId]">, "params">) {
   const { workId, episodeId } = await params;
-  const episode = await fetchPublicEpisode(workId, episodeId);
+  const episode = await cachedPublicEpisode(workId, episodeId);
   if (episode === null) {
     notFound();
   }
