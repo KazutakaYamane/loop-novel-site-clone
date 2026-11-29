@@ -6,6 +6,7 @@ use App\Caching\PublicPageCache;
 use App\Models\Episode;
 use App\Models\User;
 use App\Models\Work;
+use Carbon\CarbonInterval as Duration;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -60,7 +61,7 @@ test('a rolled back transaction does not drop the cache', function () {
     expect(revalidationRequests())->toBe(0);
 });
 
-test('a failed request is retried and then reported without failing the caller', function () {
+test('a request that keeps failing is sent three times and then reported without failing the caller', function () {
     Http::fake(['http://web:3000/*' => Http::sequence()
         ->push(null, 500)->push(null, 500)->push(null, 500)]);
     Log::spy();
@@ -73,6 +74,11 @@ test('a failed request is retried and then reported without failing the caller',
 
 test('a slow Next.js does not hold the caller for long', function () {
     Sleep::fake();
+    // 実際には待たない。次の試行の前に空ける時間だけを記録する
+    $pauses = [];
+    Sleep::whenFakingSleep(function (Duration $duration) use (&$pauses) {
+        $pauses[] = $duration->totalMilliseconds;
+    });
     $options = [];
     Http::fake(['http://web:3000/*' => function (Request $request, array $sent) use (&$options) {
         $options[] = $sent;
@@ -83,11 +89,11 @@ test('a slow Next.js does not hold the caller for long', function () {
     app(PublicPageCache::class)->invalidate();
 
     expect($options)->toHaveCount(2)
-        ->and($options[0]['timeout'])->toBe(2);
-    Sleep::assertSequence([Sleep::for(100)->milliseconds()]);
+        ->and($options[0]['timeout'])->toBe(2)
+        ->and($pauses)->toBe([100.0]);
 });
 
-test('a request that succeeds on retry is not reported', function () {
+test('a request that succeeds on the second attempt is not reported', function () {
     Http::fake(['http://web:3000/*' => Http::sequence()->push(null, 500)->push(null, 204)]);
     Log::spy();
 
