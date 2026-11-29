@@ -9,9 +9,12 @@ function digest(value: string): Buffer {
 // Laravel(App\Caching\PublicPageCache)だけが呼ぶ。誰でも開ける Next.js のオリジンにあるので、
 // compose が app と web に渡す共有の値で呼び出し元を確かめる。長さの違う値も同じ時間で比べるため、ハッシュを比べる
 function fromLaravel(request: Request): boolean {
-  const secret = process.env.REVALIDATE_SECRET ?? "";
+  const secret = process.env.REVALIDATE_SECRET;
   const sent = request.headers.get("x-revalidate-secret");
-  return secret !== "" && sent !== null && timingSafeEqual(digest(sent), digest(secret));
+  if (!secret || sent === null) {
+    return false;
+  }
+  return timingSafeEqual(digest(sent), digest(secret));
 }
 
 export async function POST(request: Request): Promise<Response> {

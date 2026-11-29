@@ -37,8 +37,11 @@ test.each([
   expect(revalidateTag).not.toHaveBeenCalled();
 });
 
-test("refuses every request when no secret is configured", async () => {
-  vi.stubEnv("REVALIDATE_SECRET", "");
+test.each([
+  ["empty", ""],
+  ["missing", undefined],
+])("refuses every request when the configured secret is %s", async (_, configured) => {
+  vi.stubEnv("REVALIDATE_SECRET", configured);
 
   const response = await POST(request(""));
 

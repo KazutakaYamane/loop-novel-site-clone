@@ -133,7 +133,9 @@ scripts/e2e.sh --project=visual-pc --project=visual-sp
 scripts/e2e.sh --project=visual-pc --project=visual-sp --update-snapshots
 
 # mutation: Infection と Stryker(手元では全体にかかる。CI は PR が変えた行だけ)
-docker compose exec app sh -c 'XDEBUG_MODE=coverage vendor/bin/infection --threads=4 --with-uncovered'
+# app コンテナの NEXT_REVALIDATE_URL を空にして、テストから web に話ページのキャッシュの破棄を頼まない(docs/adr/0035)。
+# 頼むと、Http を偽物にしていないテストが失敗をログに出し、Infection の最初のテストの実行が終了コード 143 で止まる
+docker compose exec -e NEXT_REVALIDATE_URL= app sh -c 'XDEBUG_MODE=coverage vendor/bin/infection --threads=4 --with-uncovered'
 docker compose exec web npx stryker run
 
 # guard、ac-coverage などの CI のスクリプトの試験
