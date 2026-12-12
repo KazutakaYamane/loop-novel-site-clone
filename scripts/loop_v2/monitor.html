@@ -14,7 +14,7 @@
 <h2>進捗</h2><section id="counts" class="grid"></section>
 <p id="ratio"></p><progress id="completion" aria-label="実装Issueの完了率"></progress>
 <header><h2>作業一覧</h2><button id="all">全件表示</button></header><section id="jobs" class="box"></section>
-<h2>モデル利用枠</h2><section id="limits" class="grid"></section>
+<h2>モデル利用枠</h2><div id="planning"></div><section id="limits" class="grid"></section>
 <footer>完了は受け入れ条件に対応する完了済みIssueの件数です。進捗率は調査と要件策定中を除いた正式な実装Issueのみで算出します。<br>
 停止・判断待ちは画面とタブ名に表示します。通知はこのページを開いている間に届きます。判断待ちのときはIssueを開き、このチャットで回答してください。<br>
 <a href="https://github.com/KazutakaYamane/loop-novel-site-clone/issues">GitHub Issues</a>　<a href="https://github.com/KazutakaYamane/loop-novel-site-clone/actions">CI 履歴</a></footer>
@@ -86,15 +86,31 @@ function render(d){
   link.href='https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+r.id
   if(r.reason)add(info,'p',r.reason)
   if(r.attempts!==undefined)add(info,'small','　CI試行 '+r.attempts+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
+  const roles={implement:'実装',review:'レビュー',compare:'最終比較',critic:'独立批評',plan:'計画・調査'}
+  for(const [role,m] of Object.entries(r.models||{})){
+   const label=(roles[role]||role)+(m.active?'（実行中）':'（直近）')
+   add(info,'div',label+'　'+m.model+' '+m.reasoning_effort)
+   add(info,'small',m.reason||'選択理由の記録なし')
+  }
   const phase=r.phase||r.tags[0]?.slice(5)
   const detail=researchNames[r.research]||phases[phase]
   const label=groups[group(r)]
   add(row,'span',label+(detail&&detail!==label?' ・ '+detail:''),'pill')
  }
+ el('planning').replaceChildren()
+ for(const [role,m] of Object.entries(d.planning||{})){
+  const label=role==='critic'?'独立批評':'計画'
+  add(el('planning'),'p',label+(m.active?'（実行中）':'（直近）')+'　'+m.model+' '+m.reasoning_effort+'　'+(m.reason||'選択理由の記録なし'))
+ }
  for(const [name,limit] of [['Codex',90],['Claude',80]]){
   const b=add(el('limits'),'div','','box');add(b,'strong',name+'　上限 '+limit+'%')
   const usage=d.windows[name]
-  for(const [i,label] of ['5時間','週間'].entries()){
+  if(name==='Claude'&&d.claude){
+   add(b,'p',d.claude.reason)
+   add(b,'small','最終取得 '+stamp(d.claude.time))
+  }
+  const labels=usage[2]?['5時間','週間','Opus 週間']:['5時間','週間']
+  for(const [i,label] of labels.entries()){
    const value=usage[i]
    if(!value||value[1]*1000<=Date.now()){add(b,'p',label+'　未確認');continue}
    const [used,reset]=value

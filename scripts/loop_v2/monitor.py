@@ -34,16 +34,6 @@ def codex_windows():
             server.terminate()
 
 
-def claude_windows():
-    data = json.loads(quota.CLAUDE.read_text())
-    windows = {k.lower().replace("_", ""): v for k, v in data["windows"].items()}
-    if not 0 <= time.time() - data["time"] < 300:
-        return []
-    result = [windows[k] for k in ("fivehour", "sevenday")]
-    quota.peak(result)
-    return result
-
-
 def github():
     pages = json.loads(subprocess.check_output([
         "gh", "api", "--paginate", "--slurp", f"repos/{REPO}/issues?state=all&per_page=100"],
@@ -75,15 +65,26 @@ def local(state):
             running = True
     db = sqlite3.connect((state / "state.sqlite").as_uri() + "?mode=ro", uri=True)
     try:
-        jobs = {}
-        for n, raw in db.execute("SELECT id,data FROM jobs WHERE id>0"):
+        jobs, models = {}, {}
+        for n, raw in db.execute("SELECT id,data FROM jobs"):
             j = json.loads(raw)
+            history = {}
+            for run in j.get("runs", []):
+                history[run["run"]] = {k: run.get(k) for k in ("model", "reasoning_effort", "reason")}
+            if running and j.get("active_model"):
+                run = j["active_model"]
+                history[run["run"]] = dict(model=run["model"], reasoning_effort=run["reasoning_effort"],
+                                            reason=run["reason"], active=True)
+            if history:
+                models[abs(n)] = history
+            if n <= 0:
+                continue
             jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0))
         research = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='research'").fetchone():
             for n, status, reason in db.execute("SELECT id,status,reason FROM research"):
                 research[n] = dict(research=status, reason=reason[:400])
-        return running, jobs, research
+        return running, jobs, research, models
     finally:
         db.close()
 
@@ -107,7 +108,7 @@ def diagnosis(log):
 
 
 def snapshot(state, log, remote):
-    running, jobs, research = local(state)
+    running, jobs, research, models = local(state)
     rows = {i["id"]: dict(i) for i in remote.get("issues", [])}
     alerts = []
     pending = False
@@ -118,6 +119,7 @@ def snapshot(state, log, remote):
         if n in rows and "enhancement" in rows[n]["tags"]:
             rows[n].update(info)
     for n, row in rows.items():
+        row["models"] = models.get(n, {})
         phase = row.get("phase")
         if row.get("research") == "decision":
             alerts.append(f"#{n} 要件の判断待ち。調査結果を確認してください")
@@ -134,13 +136,14 @@ def snapshot(state, log, remote):
     if remote.get("offline"):
         alerts.append("GitHub の更新に失敗しました。最終取得時刻を確認してください")
     return dict(**{key: value for key, value in remote.items() if key != "issues"}, running=running, stopped=pending and not running, rows=list(rows.values()),
-                alerts=alerts, now=int(time.time()))
+                alerts=alerts, planning=models.get(0, {}), now=int(time.time()))
 
 
 def collect(state, log):
     global DATA
     remote, windows, previous = {}, {}, set()
     refresh = 0
+    retry = 0
     while True:
         if time.monotonic() >= refresh:
             refresh = time.monotonic() + 90
@@ -153,15 +156,17 @@ def collect(state, log):
                     [sys.executable, "-B", __file__, "--usage"], timeout=15, text=True))
             except Exception:
                 windows["Codex"] = []
-        try:
-            windows["Claude"] = claude_windows()
-        except Exception:
-            windows["Claude"] = []
+        status = quota.claude_status()
+        if status["refresh"] and time.monotonic() >= retry:
+            status = quota.claude_decision()
+            retry = time.monotonic() + 60
+        windows["Claude"] = status["windows"]
         try:
             current = snapshot(state, log, remote)
         except Exception as error:
             current = dict(alerts=["監視情報を取得できません " + type(error).__name__], now=int(time.time()))
         current["windows"] = windows.copy()
+        current["claude"] = dict(reason=status["reason"], time=status["time"])
         for message in set(current["alerts"]) - previous:
             print(message, flush=True)
         previous = set(current["alerts"])

@@ -52,3 +52,4 @@
 | [0044](0044-container-access.md) | 作業コピーのコンテナ用ファイルに読み取り権限を補う | 採用 |
 | [0045](0045-local-monitor.md) | 制御器と別プロセスで進捗を監視する | 採用 |
 | [0046](0046-research-queue.md) | 調査候補から実装 Issue を発行する | 採用 |
+| [0047](0047-claude-quota-monitor.md) | Claude の利用枠判定を制御器と監視画面で共有する | 採用 |

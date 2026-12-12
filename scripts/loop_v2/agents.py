@@ -66,11 +66,13 @@ def terminate(p):
 def run(role, prompt, preferred, budget, persist, images=()):
     if budget["seconds"] >= 1800 or budget["usd"] >= 30:
         raise Stop("実行予算上限")
-    available = quota.claude_available()
+    status = quota.claude_decision()
+    available = status["available"]
     required = "high" if role != "implement" and not available else "low"
     model, effort = quota.select(role, preferred, quota.probe(required), available)
     codex = model == quota.ASTRA
-    print(role, model, effort, flush=True)
+    reason = quota.selection_reason(role, preferred, status)
+    print(role, model, effort, reason, flush=True)
     os.environ.update(LOOP_AGENT="codex" if codex else "claude",
                       LOOP_BUDGET=str(30 - budget["usd"]))
     args = command(model, effort, role in ("plan", "critic", "compare"))
@@ -96,6 +98,8 @@ def run(role, prompt, preferred, budget, persist, images=()):
                           env={**os.environ, "LOOP_DIR": str(POLICY),
                                **({} if codex else {"BASH_MAX_OUTPUT_LENGTH": "6000"})}) as p:
         try:
+            budget["active_model"] = dict(run=role, model=model, reasoning_effort=effort, reason=reason)
+            persist()
             threading.Thread(target=pump, args=(p.stdout, messages), daemon=True).start()
             p.stdin.write(prompt)
             p.stdin.close()
@@ -105,8 +109,10 @@ def run(role, prompt, preferred, budget, persist, images=()):
                     raise Stop("Codex 実行時間上限")
                 if now - last >= 30:
                     quota.select(role, preferred, quota.probe(), False)
-                    if not codex and not quota.claude_available():
-                        raise Stop("Claude 使用率上限または情報の期限切れ")
+                    if not codex:
+                        current = quota.claude_decision()
+                        if not current["available"]:
+                            raise Stop(current["reason"])
                     last = now
                 try:
                     line = messages.get(timeout=1)
@@ -148,7 +154,8 @@ def run(role, prompt, preferred, budget, persist, images=()):
             else:
                 # 中断で実費が不明なら予算を復元しない。
                 budget["usd"] += cost if cost is not None else 30 - budget["usd"]
-            budget.setdefault("runs", []).append(dict(
+            budget.pop("active_model", None)
+            budget.setdefault("runs", []).append(dict(reason=reason,
                 run=role, agent="codex" if codex else "claude", model=model,
                 reasoning_effort=effort, usage=usage, api_equivalent_cost_usd=cost,
                 duration_ms=int((time.monotonic() - start) * 1000), num_turns=turns, resumes=0))

@@ -1,5 +1,6 @@
 """モデル選択と利用枠の監視。会話や認証情報は記録しない。"""
 import datetime
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -60,6 +61,12 @@ def record_claude(data):
                    for k, w in (info.get("unifiedWindows") or {}).items()}
         if "utilization" in info:
             windows["current"] = [percentage(info["utilization"] * 100), info["resetsAt"]]
+    # 単一枠だけの通知では他の枠の有効期限を延長しない。
+    if not {"fivehour", "sevenday"} <= {k.lower().replace("_", "") for k in windows}:
+        used = peak(windows.values()) if windows else 0
+        if used >= 80:
+            store_claude(windows)
+        return used
     return store_claude(windows)
 
 
@@ -98,33 +105,70 @@ def refresh_claude():
     for line in result.stdout.splitlines():
         event = json.loads(line)
         if event.get("type") == "control_response" and event["response"]["request_id"] == "usage":
-            store_claude(claude_windows(event["response"]["response"]["rate_limits"]))
+            response = event["response"]["response"]
+            if response.get("rate_limits_available") is False:
+                raise Stop("Claude 利用枠を取得できません")
+            windows = claude_windows(response["rate_limits"])
+            if not {"five_hour", "seven_day"} <= windows.keys() and peak(windows.values()) < 80:
+                raise Stop("Claude の利用枠が不足")
+            store_claude(windows)
             return
     raise Stop("Claude 応答なし")
 
 
-def cached_claude():
-    """直近の使用率の (経過秒数, 利用可否)。読めなければ None。"""
+def claude_status():
+    """選択・監視・起動診断で同じ判定を使う。"""
     try:
         data = json.loads(CLAUDE.read_text())
-        windows = data["windows"]
-        keys = {key.lower().replace("_", "") for key in windows}
+        windows = {k.lower().replace("_", ""): v for k, v in data["windows"].items()}
         age = time.time() - data["time"]
-        return age, (0 <= age < CLAUDE_VALID_SECONDS
-                     and {"fivehour", "sevenday"} <= keys and peak(windows.values()) < 80)
+        if not 0 <= age < CLAUDE_VALID_SECONDS:
+            raise Stop("Claude 使用率の期限切れ")
+        used = peak(windows.values())
+        complete = {"fivehour", "sevenday"} <= windows.keys()
+        if used >= 80:
+            reason = "Claude 上限到達（80%以上）"
+        elif not complete:
+            reason = "Claude 取得失敗（片方の枠が未確認）"
+        else:
+            reason = "Claude 利用可"
+        return dict(available=complete and used < 80, reason=reason, time=data["time"],
+                    windows=[windows.get(key) for key in ("fivehour", "sevenday", "sevendayopus")],
+                    refresh=age >= CLAUDE_REFRESH_SECONDS or (not complete and used < 80))
     except (Stop, OSError, ValueError, TypeError, KeyError, AttributeError):
-        return None
+        return dict(available=False, reason="Claude 取得失敗・有効な値なし", time=None, windows=[], refresh=True)
+
+
+def claude_decision():
+    state = claude_status()
+    if not state["refresh"]:
+        return state
+    try:
+        CLAUDE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with CLAUDE.with_suffix(".lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            state = claude_status()
+            if state["refresh"]:
+                refresh_claude()
+    except (Stop, OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
+        print("Claude の使用率を照会できません", type(error).__name__, file=sys.stderr, flush=True)
+        state = claude_status()
+        if state["time"]:
+            state["reason"] += "（再照会失敗・有効な前回値）"
+        return state
+    return claude_status()
 
 
 def claude_available():
-    cached = cached_claude()
-    if cached is None or not 0 <= cached[0] < CLAUDE_REFRESH_SECONDS:
-        try:
-            refresh_claude()
-        except (Stop, OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
-            print("Claude の使用率を照会できません", type(error).__name__, file=sys.stderr, flush=True)
-        cached = cached_claude()
-    return cached is not None and cached[1]
+    return claude_decision()["available"]
+
+
+def selection_reason(role, preferred, status):
+    if role == "implement" and preferred != "claude":
+        return "実装担当設定で Codex を選択"
+    if not status["available"]:
+        return status["reason"] + "のため Codex に切替"
+    return "Claude 優先設定" if role == "implement" else "計画・レビューは Claude 優先"
 
 
 def select(role, preferred, codex, claude):

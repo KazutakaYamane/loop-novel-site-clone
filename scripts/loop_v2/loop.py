@@ -526,8 +526,10 @@ def main():
         print(len(plan.criteria()), "AC,", len(plan.references()), "参照ペア")
         usage = quota.probe()
         print(quota.ASTRA, "low", usage, "% / 90%")
+        status = quota.claude_decision()
+        print(quota.OPUS, status["reason"], [(name, w[0]) for name, w in
+              zip(("5時間%", "週間%", "Opus週間%"), status["windows"]) if w])
         quota.select("implement", "codex", usage, False)
-        print(quota.OPUS, "利用可" if quota.claude_available() else "未確認または80%以上。利用しません")
         return
     STATE.mkdir(parents=True, exist_ok=True)
     store = Store(STATE / "state.sqlite")
