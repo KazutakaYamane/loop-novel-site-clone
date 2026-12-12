@@ -1,0 +1,28 @@
+import { expect, test } from "../support/clientAddress";
+
+for (const { viewport, width } of [
+  { viewport: 1280, width: 682 },
+  { viewport: 412, width: 380 },
+]) {
+  test(`紹介文欄は画面幅${viewport}pxで幅${width}pxになり保存後も内容を表示する`, { tag: "@AC-F10-2" }, async ({ page }) => {
+    await page.setViewportSize({ width: viewport, height: 900 });
+    await page.goto("/");
+    await page.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+    await expect(page.getByTestId("current-user")).toBeVisible();
+    await page.goto("/my/works/new");
+    await page.getByLabel("小説タイトル").fill("月の駅");
+    await page.getByLabel("紹介文").fill("初稿");
+    await page.getByRole("button", { name: "保存" }).click();
+
+    const edit = page.getByRole("link", { name: "小説の設定を編集" });
+    await edit.click();
+    const introduction = page.getByLabel("紹介文");
+    await expect(introduction).toHaveValue("初稿");
+    expect((await introduction.boundingBox())?.width).toBe(width);
+    const revised = "月に一度だけ開く駅。\n終電を待つ二人の物語。";
+    await introduction.fill(revised);
+    await page.getByRole("button", { name: "変更を保存" }).click();
+    await edit.click();
+    await expect(introduction).toHaveValue(revised);
+  });
+}
