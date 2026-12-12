@@ -28,16 +28,29 @@ for (const { viewport, width } of [
     expect(await save.boundingBox()).toMatchObject(
       viewport === 1280 ? { width: 100, height: 33 } : { width: 95, height: 40 },
     );
+    const bar = await save.evaluate((button) => {
+      const { width, bottom } = button.parentElement!.getBoundingClientRect();
+      return { width, gapBelow: Math.round(window.innerHeight - bottom) };
+    });
+    expect(bar).toEqual({ width: viewport === 1280 ? 1012 : 412, gapBelow: 0 });
     if (viewport === 1280) {
       expect([Math.round(catchTop), Math.round(top)]).toEqual([461, 595]);
     } else {
-      const saveBottom = await save.evaluate((button) => button.getBoundingClientRect().bottom);
+      const heading = page.getByRole("heading", { name: "小説情報" });
+      await expect(heading).toHaveCSS("text-align", "center");
+      const genreBottom = await page
+        .getByText("詩・童話・その他", { exact: true })
+        .evaluate((choice) => choice.getBoundingClientRect().bottom);
+      const headingBox = await heading.evaluate((title) => title.getBoundingClientRect().toJSON());
       const labelBottom = await page
         .locator('label[for="work-catchphrase"]')
         .evaluate((label) => label.getBoundingClientRect().bottom);
-      expect([Math.round(labelBottom - saveBottom), Math.round(catchTop - saveBottom)]).toEqual([52, 92]);
+      expect([headingBox.width, Math.round(headingBox.bottom - genreBottom)]).toEqual([412, 81]);
+      expect([Math.round(labelBottom - genreBottom), Math.round(catchTop - genreBottom)]).toEqual([128, 168]);
       await expect(page.locator('label[for="work-introduction"]')).toHaveCSS("border-bottom-width", "1px");
     }
+    await page.getByLabel("タグ8").scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport({ ratio: 1 });
     const revised = "月に一度だけ開く駅。\n終電を待つ二人の物語。";
     await introduction.fill(revised);
     await save.click();

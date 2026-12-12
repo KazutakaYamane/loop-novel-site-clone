@@ -47,9 +47,6 @@
   }
 
   .actions {
-    position: sticky;
-    bottom: 0;
-    width: 330px;
     padding-bottom: 22px;
   }
 
@@ -59,11 +56,14 @@
 }
 
 .actions {
+  position: sticky;
+  bottom: 0;
   background: var(--color-surface);
 }
 
+/* 下端に固定した保存操作に、移動先の入力欄が隠れないようにする */
 .form :is(input, textarea, fieldset) {
-  scroll-margin-bottom: 72px;
+  scroll-margin-bottom: 76px;
 }
 
 .actions button {
@@ -170,6 +170,10 @@
   border-bottom: 1px solid var(--color-border);
 }
 
+.group:last-of-type {
+  border-bottom: 0;
+}
+
 .groupTitle {
   font-size: 16.8px;
   font-weight: 700;
@@ -240,16 +244,9 @@
 }
 
 @media (max-width: 767px) {
-  .form {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .form .actions {
-    grid-row: 3;
-    border-top: 0;
     margin-inline: -16px;
-    padding-inline: 16px;
+    padding: 16px 16px 19px;
   }
 
   .actions button {
@@ -300,7 +297,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     margin-inline: -16px;
-    padding: 5px 16px 0;
+    padding: 31px 16px 0;
+    border-bottom: 0;
   }
 
   .groupBody {
@@ -319,16 +317,6 @@
     font-size: 13px;
     line-height: 13px;
     text-align: center;
-  }
-
-  /* 参照では保存操作に隠れる見出しなので、読み上げ用にだけ残す */
-  .infoTitle {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .row {
