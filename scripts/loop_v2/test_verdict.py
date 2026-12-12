@@ -40,6 +40,13 @@ class VerdictTests(unittest.TestCase):
         urls, _ = hub.evidence(dict(statusCheckRollup=[old, check("Guard", "guard")]), ui=False)
         self.assertEqual(urls, "https://github.com/o/r/actions/runs/2")
 
+    def test_evidence_stays_the_same_when_editing_the_body_reruns_ac_coverage(self):
+        checks = [check("CI", "backend", run=2), check("AC coverage", "ac-coverage", run=3)]
+        rerun = check("AC coverage", "ac-coverage", started="2026-12-12T23:10:18Z", run=4)
+        before = hub.evidence(dict(statusCheckRollup=checks), ui=False)
+        self.assertEqual(hub.evidence(dict(statusCheckRollup=[*checks, rerun]), ui=False), before)
+        self.assertIn("/runs/2", before[0])
+
 
 if __name__ == "__main__":
     unittest.main()
