@@ -6,14 +6,18 @@
     padding-inline: 34px;
   }
 
+  .group:has(> fieldset) {
+    padding-block: 54px 18px;
+  }
+
   .actions {
+    position: sticky;
+    bottom: 0;
     width: 330px;
   }
 }
 
 .actions {
-  position: sticky;
-  bottom: 0;
   background: var(--color-surface);
 }
 
@@ -22,6 +26,7 @@
 }
 
 .actions button {
+  min-width: 100px;
   line-height: 19px;
 }
 
@@ -144,7 +149,7 @@
 }
 
 .row + .row {
-  padding-top: 24px;
+  padding-top: 14px;
   border-top: 1px solid var(--color-border);
 }
 
@@ -194,12 +199,20 @@
 }
 
 @media (max-width: 767px) {
+  .form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .form .actions {
+    grid-row: 3;
+    border-top: 0;
     margin-inline: -16px;
     padding-inline: 16px;
   }
 
   .actions button {
+    min-width: 95px;
     line-height: 26px;
   }
 
@@ -247,8 +260,13 @@
     gap: 16px;
   }
 
+  .group:has(> fieldset) {
+    padding-top: 40px;
+    gap: 32px;
+  }
+
   .groupTitle {
-    padding-bottom: 8px;
+    padding-bottom: 12px;
     border-bottom: 1px solid var(--color-border);
     font-size: 13px;
     line-height: 13px;
@@ -261,7 +279,7 @@
   }
 
   .row + .row {
-    padding-top: 12px;
+    padding-top: 0;
     border-top: 0;
   }
 
@@ -269,6 +287,7 @@
   .row > legend {
     margin-inline: -16px;
     padding: 0 16px 10px;
+    line-height: 20px;
     border-bottom: 1px solid var(--color-border);
     font-size: 12px;
   }
