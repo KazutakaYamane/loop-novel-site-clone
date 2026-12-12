@@ -64,6 +64,7 @@ export function WorkSettingsForm({ work, genres }: Props) {
 
   return (
     <form className={`${formStyles.form} ${styles.form}`} aria-label="小説の設定" onSubmit={handleSubmit} noValidate>
+      <p className={styles.settingsTitle}>基本設定とオプション</p>
       <div className={styles.head}>
         <fieldset className={styles.status}>
           <legend className={styles.hidden}>連載状態</legend>

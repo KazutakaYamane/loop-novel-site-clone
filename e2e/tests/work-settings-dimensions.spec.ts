@@ -58,3 +58,20 @@ for (const { viewport, width } of [
     await expect(introduction).toHaveValue(revised);
   });
 }
+
+test("スマホの小説設定では長いタイトルでも保存帯の下に紹介文が続く", { tag: "@AC-F10-2" }, async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 836 });
+  await page.goto("/");
+  await page.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+  await expect(page.getByTestId("current-user")).toBeVisible();
+  await page.goto("/my/works/new");
+  await page.getByLabel("小説タイトル").fill("月の駅".repeat(30));
+  await page.getByLabel("紹介文").fill("初稿");
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("link", { name: "小説の設定を編集" }).click();
+  await expect(page.getByLabel("紹介文")).toHaveValue("初稿");
+  const positions = await page.locator('main:has(> form) > h1, #genre-heading, #work-introduction').evaluateAll(
+    (elements) => elements.map((element) => Math.round(element.getBoundingClientRect().top)),
+  );
+  expect(positions).toEqual([95, 373, 1076]);
+});

@@ -1,10 +1,23 @@
 /* 値は docs/kakuyomu-reference/works.md の「小説の設定」から採った */
+main:has(> .form) {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  column-gap: 8px;
+}
+
+main:has(> .form) > nav {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+main:has(> .form) > nav a:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (min-width: 768px) {
   main:has(> .form) {
-    display: flex;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    column-gap: 8px;
     max-width: 1080px;
     margin-right: max(0px, (100% - 1280px) / 2);
     padding: 0 34px 24px;
@@ -18,14 +31,7 @@
 
   /* 長いタイトルでも「編集」を同じ行に残し、入力欄の縦位置を変えない */
   main:has(> .form) > nav {
-    flex-wrap: nowrap;
     max-width: calc(100% - 56px);
-    white-space: nowrap;
-  }
-
-  main:has(> .form) > nav a:last-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
 
   main:has(> .form) > .form {
@@ -53,6 +59,10 @@
   .actions button {
     font-size: 15.4px;
   }
+}
+
+.settingsTitle {
+  display: none;
 }
 
 .actions {
@@ -100,17 +110,36 @@
 
 .statusLabel {
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   justify-content: center;
   width: 68px;
   height: 60px;
-  padding-bottom: 8px;
+  padding-bottom: 2px;
   border: 1px solid #eae9e8;
   color: var(--color-text-weak);
   background: #f7f6f5;
   font-size: 14px;
   line-height: 14px;
   cursor: pointer;
+}
+
+.statusLabel::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  background: currentColor;
+  opacity: 0.3;
+  clip-path: polygon(0 46%, 13% 34%, 37% 59%, 91% 4%, 100% 13%, 37% 94%);
+}
+
+.choiceInput[value="running"] + .statusLabel::before {
+  clip-path: polygon(12% 92%, 18% 72%, 70% 0, 81% 6%, 29% 79%, 12% 92%, 90% 92%, 90% 96%, 12% 96%);
+}
+
+.choiceInput:checked + .statusLabel::before {
+  opacity: 1;
 }
 
 .choiceInput {
@@ -244,6 +273,42 @@
 }
 
 @media (max-width: 767px) {
+  main:has(> .form) > :is(nav, h1) {
+    font-size: 15px;
+    line-height: 21px;
+    margin-bottom: 20px;
+  }
+
+  main:has(> .form) > nav {
+    max-width: calc(100% - 38px);
+  }
+
+  main:has(> .form) > nav::after {
+    content: "›";
+  }
+
+  .form {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .settingsTitle {
+    display: block;
+    margin: 0 -16px 15px;
+    padding-inline: 16px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 36px;
+  }
+
+  .settingsTitle::after {
+    content: "";
+    display: block;
+    width: 10em;
+    border-bottom: 4px solid currentColor;
+  }
+
   .form .actions {
     margin-inline: -16px;
     padding: 16px 16px 19px;
@@ -257,6 +322,8 @@
   .head {
     flex-direction: column;
     gap: 16px;
+    padding-bottom: 0;
+    border-bottom: 0;
   }
 
   .status {
@@ -267,8 +334,13 @@
     flex: 1;
   }
 
+  .statusLabel::before {
+    width: 14px;
+    height: 14px;
+  }
+
   .statusLabel {
-    align-items: center;
+    flex-direction: row;
     width: 100%;
     height: 44px;
     padding-bottom: 0;
@@ -276,6 +348,9 @@
   }
 
   .titleLabel {
+    display: block;
+    line-height: 19px;
+    margin-bottom: 12px;
     position: static;
     width: auto;
     height: auto;
@@ -306,8 +381,9 @@
   }
 
   .group:has(> fieldset) {
-    padding-top: 40px;
-    gap: 32px;
+    padding-top: 54px;
+    /* 参照の種類選択欄を除いても、保存帯の直前にジャンル一覧を収める */
+    gap: 131px;
   }
 
   .groupTitle {
@@ -341,6 +417,14 @@
 
   .row > legend {
     width: calc(100% + 32px);
+  }
+
+  fieldset.groupBody .choices {
+    max-width: 350px;
+  }
+
+  fieldset.groupBody .choiceLabel {
+    line-height: 14px;
   }
 
   .choiceLabel {
