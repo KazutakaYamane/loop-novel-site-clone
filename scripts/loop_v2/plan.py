@@ -28,8 +28,13 @@ def references():
     return sorted(screens)
 
 
+def requirements(root):
+    return "\n".join(p.read_text() for p in [root / "docs/requirements.md",
+                         *sorted((root / "docs/requirements/auto").glob("*.md"))])
+
+
 def criteria():
-    entries = re.findall(r"^- (AC-F\d+-\d+)", (ROOT / "docs/requirements.md").read_text(), re.M)
+    entries = re.findall(r"^- (AC-F\d+-\d+)", requirements(ROOT), re.M)
     require(entries and len(entries) == len(set(entries)), "要件書の AC が空または重複")
     return set(entries)
 
@@ -83,7 +88,7 @@ def body(row, mapping):
         return "\n".join("- " + v for v in values) or "- なし"
     sections = {"AC": bullets(row["ac"]), "Depends on": bullets(["#" + str(mapping[n]) for n in row["depends"]]),
                 "Likely files": bullets(row["files"]), "Scope": row["scope"],
-                "Out of scope": row["exclude"], "Notes": json.dumps({"refs": row["refs"], "ui": row["ui"]})}
+                "Out of scope": row["exclude"], "Notes": json.dumps({k: row[k] for k in ("refs", "ui", "supplement") if k in row}, ensure_ascii=False)}
     return "\n\n".join(f"## {key}\n\n{value}" for key, value in sections.items())
 
 
@@ -104,7 +109,8 @@ def parse(issue):
     return dict(id=issue["number"], title=issue["title"], ac=items("AC"),
                 depends=[int(v.removeprefix("#")) for v in items("Depends on")],
                 files=items("Likely files"), scope=sections["Scope"].strip(),
-                exclude=sections["Out of scope"].strip(), refs=notes["refs"], ui=notes["ui"])
+                exclude=sections["Out of scope"].strip(), refs=notes["refs"], ui=notes["ui"],
+                **({"supplement": notes["supplement"]} if "supplement" in notes else {}))
 
 
 def consolidate(rows):

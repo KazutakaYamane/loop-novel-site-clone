@@ -17,6 +17,9 @@ import github as hub
 import plan
 import quota
 import symphony
+import setup_access
+import research
+import recovery
 from plan import require
 from quota import Stop
 
@@ -87,6 +90,8 @@ def invoke(store, job, role, prompt, preferred="codex", images=()):
     if role in ("plan", "critic"):
         prompt = "最初に docs/adr/0041-role-instructions.md の Planning 節を読む。\n" + prompt
     if role in ("implement", "review", "compare"):
+        if "supplement" in job["issue"]:
+            prompt += "\n制御器がコミットした docs/requirements/auto の追補も正式 AC。追補は編集禁止。\n"
         guide = context.guide(job["issue"], job["base"])
         prompt += "\n" + json.dumps({"guide": guide}, ensure_ascii=False, separators=(",", ":"))
     return agents.run(role, symphony.workflow()[1] + "\n" + RULES + prompt, preferred, job, lambda: store.save(job), images)
@@ -126,6 +131,7 @@ id は計画内の正整数。depends は計画内 ID。必要な過去の Issue
         draft = invoke(store, job, "plan", prompt)
         require(draft["status"] == "planned", draft.get("report", "計画不能"))
         try:
+            require(not any("supplement" in r for r in draft["issues"]), "追補は調査フローでのみ作成可能")
             split = plan.validate(draft["issues"], expected, refs, before_grouping=True)
             for row in split:
                 fidelity.validate(row)
@@ -151,12 +157,12 @@ def promote(store, items):
     """GitHub 上の計画を新しいセッションで批評してから待ち行列に入れる。"""
     opened = [item for item in items.values() if item["state"] == "open"
               and hub.labels(item).intersection({"loop:planned", "loop:ready", "loop:in-progress",
-                                                 "loop:escalated", "loop:replan"}) and symphony.acs(item)]
+                                                 "loop:escalated", "loop:retry", "loop:replan"}) and symphony.acs(item)]
     planned = [item for item in opened if "loop:planned" in hub.labels(item)]
     require(planned, "昇格対象の計画がありません")
     require(all(item["user"]["login"] in ("KazutakaYamane", os.environ["LOOP_BOT"])
                 for item in opened), "Issue 発行者が不明")
-    require(all(not (hub.labels(item) & {"loop:escalated", "loop:replan", "loop:in-progress", "loop:ready"})
+    require(all(not (hub.labels(item) & {"loop:escalated", "loop:retry", "loop:replan", "loop:in-progress", "loop:ready"})
                 for item in planned), "計画ラベルの競合")
     rows = plan.validate([plan.parse(i) for i in opened], symphony.remaining(items),
                          fidelity.TARGETS, symphony.completed(items))
@@ -172,7 +178,7 @@ def promote(store, items):
     require({i["number"] for i in opened} == {
         n for n, i in latest.items() if i["state"] == "open" and symphony.acs(i)
         and hub.labels(i).intersection({"loop:planned", "loop:ready", "loop:in-progress",
-                                       "loop:escalated", "loop:replan"})}, "批評中に Issue の集合が変更されました")
+                                       "loop:escalated", "loop:retry", "loop:replan"})}, "批評中に Issue の集合が変更されました")
     for item in opened:
         current = latest[item["number"]]
         require(current["state"] == "open" and plan.parse(current) == plan.parse(item)
@@ -219,16 +225,67 @@ def publish_plan(store, all_issues):
 
 
 def halt(store, job, report, kind="escalated"):
+    if kind == "replan" and job.get("replans", 0) >= 2:
+        kind = "hold_plan"
+    if job["phase"] != "reporting":
+        job["report_number"] = job.get("report_number", 0) + 1
     job.update(reason=report, disposition=kind)
     store.save(job, "reporting")
-    marker = "<!-- v2-" + hashlib.sha256(report.encode()).hexdigest() + " -->"
+    token = f'{job.get("report_number", 0)}:{kind}:{report}'
+    marker = "<!-- v2-" + hashlib.sha256(token.encode()).hexdigest() + " -->"
     number = str(job["id"])
     comments = json.loads(hub.gh("issue", "view", number, "--json", "comments"))["comments"]
     if not any(marker in item["body"] for item in comments):
         hub.gh("issue", "comment", number, "--body", marker + "\n" + report)
     job["decision_after"] = marker
-    hub.relabel(number, "loop:in-progress", "loop:" + kind)
-    store.save(job, kind)
+    target = "replan" if kind == "hold_plan" else kind
+    labels = hub.labels(hub.issue(number))
+    if "loop:" + target not in labels:
+        require("loop:in-progress" in labels and not labels & symphony.HOLD, "報告中に予約変更")
+        hub.relabel(number, "loop:in-progress", "loop:" + target)
+    if kind == "retry":
+        job.update(retry_at=time.time() + 300, recovery="必須 CI と main を5分後に再照合")
+    if kind == "escalated":
+        job.pop("recovery", None)
+    if kind == "hold_plan":
+        job.update(recovery="分割案または計画変更待ち")
+    if kind == "replan":
+        job.update(recovery="AI が再計画・独立批評を実施")
+    store.save(job, "replanning" if kind == "replan" else target)
+
+
+def resume_technical(store, job, issue):
+    require(job["phase"] in ("retry", "replanning"), "自動復旧対象外")
+    retry = job["phase"] == "retry"
+    n = job["id"]
+    label = "loop:retry" if retry else "loop:replan"
+    current = hub.issue(n)
+    require(symphony.permitted(current, job["phase"]) and plan.parse(current) == issue, "復旧対象の変更")
+    if label in hub.labels(current):
+        hub.relabel(n, label, "loop:in-progress")
+    if retry:
+        job.pop("retry_at", None)
+        job.update(wait_since=time.time(), recovery="CI 再照合中")
+        store.save(job, "ci")
+        return
+    if job["seconds"] >= 1800 or job["usd"] >= 30 or job["attempts"] >= 8:
+        halt(store, job, "再計画の予算上限。追加予算の判断が必要です。")
+        return
+    if job.get("replans", 0) >= 2:
+        halt(store, job, "再計画の検証回数上限。計画の変更待ちです。", "hold_plan")
+        return
+    job["replans"] = job.get("replans", 0) + 1
+    status, report = recovery.strategy(job, issue, lambda role, prompt: invoke(store, job, role, prompt))
+    if status != "clean":
+        kind = {"revise": "replan", "split": "hold_plan", "escalated": "escalated"}[status]
+        halt(store, job, report, kind)
+        return
+    current = hub.issue(n)
+    require(symphony.permitted(current, "implement") and plan.parse(current) == issue, "再計画中に予約変更")
+    plan.validate([issue], set(issue["ac"]), fidelity.TARGETS, issue["depends"])
+    fidelity.validate(issue)
+    job.update(strategy=report, recovery="再計画を批評済み・別の手順で修正", stalled=0)
+    store.save(job, "implement")
 
 
 def failure(job, jobs):
@@ -248,6 +305,8 @@ def failure(job, jobs):
     job["links"] = [j["detailsUrl"] for j in jobs]
     if len(job["errors"]) >= 3 and len(set(job["errors"][-3:])) == 1:
         return "同一 CI エラー3回"
+    if len(job["errors"]) >= 2 and job["errors"][-2] == digest:
+        recovery.switch(job, "同一 CI エラー2回")
     if job["attempts"] >= 8:
         return "8試行上限"
     return None
@@ -257,9 +316,10 @@ def review_candidate(store, job, issue, head):
     require(head == job["head"] and not hub.git("status", "--porcelain"), "検証前の変更")
     tree = hub.git("rev-parse", "HEAD^{tree}")
     if tree in (job.get("tree"), job.get("last_mismatch_tree")):
-        halt(store, job, "連続した試行で変更差分が同じです。\n" + str(job.get("links")))
+        halt(store, job, "連続した試行で変更差分が同じです。\n" + str(job.get("links")), "replan")
         return
     source = job["source"]
+    research.verify(issue, job["base"])
     files = hub.git("diff", "--name-only", job["base"] + "...HEAD").splitlines()
     if any(f.startswith(("scripts/loop_v2/", "docs/kakuyomu-reference/", "docs/loop-v2/")) for f in files):
         halt(store, job, "実装差分が比較器または参照資料を変更しています。別途判断が必要です。")
@@ -273,7 +333,10 @@ def review_candidate(store, job, issue, head):
     if issue["ui"]:
         measured = fidelity.measure(issue["refs"], directory)
     job["measurement_keys"] = sorted({msg.split(" ", 1)[0] for msg in measured["differences"]})
+    stage = 0
+    result = {}
     if not measured["differences"]:
+        stage = 1
         failures = fidelity.check_features(issue, directory)
         if failures:
             log = (directory / "playwright.log").read_text(errors="replace")
@@ -283,9 +346,12 @@ def review_candidate(store, job, issue, head):
     if not differences:
         require(hub.git("rev-parse", "HEAD") == head and not hub.git("status", "--porcelain"),
                 "ローカル検証中の変更")
+        stage = 2
         final = job["rounds"] >= 2
         prompt = (READ_ONLY if final else REVIEW) + fidelity.review_prompt(
             issue, head, measured["images"], job["base"], job.get("answers", []), job["result"]["tests"])
+        if measured["images"]:
+            prompt += recovery.GUIDANCE + json.dumps(recovery.geometry(measured["images"]), ensure_ascii=False)
         images = [pair[k] for pair in measured["images"].values() for k in ("reference", "local")]
         result = invoke(store, job, "compare" if final else "review", prompt, images=images)
         status = result["status"]
@@ -305,17 +371,24 @@ def review_candidate(store, job, issue, head):
         require(after == head, "比較中のコミット変更")
         if status == "clean":
             fidelity.certify(job, issue, result, measured["images"], head, source)
-            job.pop("last_mismatch_tree", None)
+            for key in ("last_mismatch_tree", "recovery", "targets", "stalled", "repair_worker"):
+                job.pop(key, None)
+            job.pop("comparisons", None)
+            job.pop("strategy", None)
             job.update(reviewed=head, tree=tree, differences=[], mismatches=0)
             store.save(job, "push")
             return
         require(status == "revise" and result["report"].strip(), "比較結果不明")
         differences = [result["report"]]
+    recovery.progress(job, stage, measured["images"], differences, result)
     job["mismatches"] = job.get("mismatches", 0) + 1
     job["differences"] = differences
     job["last_mismatch_tree"] = tree
-    if job["mismatches"] >= 3:
-        halt(store, job, "ローカル検証または本家比較で3回差分を検出。以下の差異が残り、範囲か参照の判断が必要です。\n"
+    if 5 <= job["mismatches"] < 8 and not job.get("replans") and not job["comparisons"][-1]["improved"]:
+        halt(store, job, "画面・ローカル検証の修正を再計画します。\n" + "\n".join(differences), "replan")
+        return
+    if job["mismatches"] >= 8:
+        halt(store, job, "ローカル検証または本家比較で8回の修正上限に到達。追加試行の判断が必要です。\n"
              + "\n".join(differences))
         return
     store.save(job, "implement")
@@ -343,15 +416,49 @@ def advance(store, job, issue, preferred):
             hub.relabel(n, "loop:ready", "loop:in-progress")
         else:
             require("loop:in-progress" in hub.labels(current), "予約解除済み")
-        if not path.exists():
+        if job.pop("resume_ci", False):
+            job.update(wait_since=time.time())
+            store.save(job, "ci")
+            return
+        if not path.exists() and not (job.get("head") or job.get("setup_head")):
             path.parent.mkdir(parents=True, exist_ok=True)
             hub.git("worktree", "add", "-b", branch, str(path), job["base"])
         store.save(job, "setup")
         return
+    if not os.path.lexists(path):
+        job.setdefault("restore_phase", phase)
+        job["recovery"] = "作業ツリー復元・環境再構築"
+        store.save(job, "setup")
+        recovery.restore(path, branch, job)
+        return
+    require(path.resolve() == path, "作業場所が変更されました")
     os.chdir(path)
     require(hub.git("branch", "--show-current") == branch, "作業ブランチ不一致")
+    if phase in ("retry", "replanning"):
+        resume_technical(store, job, issue)
+        return
     if phase == "setup":
+        require(not hub.git("status", "--porcelain", "--", "docker", "backend/public"),
+                "コンテナ用ファイルの変更を確認してください")
+        restored = setup_access.restore()
+        if restored:
+            setup_access.recover_database(n, restored)
+            job["restored"] = len(restored)
+            store.save(job)
+            print(f"#{n} コンテナ用の読み取り権限を復旧 {len(restored)}件", flush=True)
+        if job.get("restore_phase"):
+            expected = job.get("head") or job.get("setup_head") or job["base"]
+            require(hub.git("rev-parse", "HEAD") == expected and not hub.git("status", "--porcelain"),
+                    "復元後に作業内容が変更されました")
+            recovery.refresh_mounts(n)
         subprocess.run(["scripts/worktree-setup.sh"], check=True)
+        resume = job.pop("restore_phase", "setup")
+        if resume != "setup":
+            job.pop("recovery", None)
+            store.save(job, resume)
+            return
+        research.install(issue)
+        job["setup_head"] = hub.git("rev-parse", "HEAD")
         store.save(job, "implement")
         return
     head = hub.git("rev-parse", "HEAD")
@@ -384,6 +491,9 @@ def advance(store, job, issue, preferred):
             review_candidate(store, job, issue, head)
             return
         prompt = WORK
+        if job.get("repair_worker"):
+            preferred = job["repair_worker"]
+            prompt += "前回と同じ修正を繰り返さず、原因を切り分け、別の修正方針を立ててから実装する。\n"
         repair = context.repair(job)
         if repair:
             prompt += "CI 修正。failed の抜粋と changed_lines の変更行から原因を特定し、不足時だけ元ログを確認。\n"
@@ -392,11 +502,15 @@ def advance(store, job, issue, preferred):
         if targets:
             prompt += "数値配列は PC、スマホ順。参照は images 順。必要時は docs/kakuyomu-reference/ の画面名-{pc,sp}.png も確認。\n"
             prompt += json.dumps(dict(targets=targets, images=list(selected)), ensure_ascii=False) + "\n"
-        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair,
+        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair, strategy=job.get("strategy", ""),
                                   local_error=job.get("local_error", ""),
                                   previous=context.clip((job.get("result") or {}).get("report", ""), 700),
                                   differences=job.get("differences", [])), ensure_ascii=False, separators=(",", ":"))
+        if job.get("interruptions"):
+            require(not hub.git("status", "--porcelain") and head == (job.get("head") or job.get("setup_head") or job["base"]),
+                    "中断後の作業差分を確認してください")
         result = invoke(store, job, phase, prompt, preferred, list(selected.values()))
+        job.pop("repair_worker", None)
         status = result["status"]
         if status in ("replan", "escalated"):
             halt(store, job, result["report"], status)
@@ -414,6 +528,10 @@ def advance(store, job, issue, preferred):
         return
     require(head == job["reviewed"] and not hub.git("status", "--porcelain"), "レビュー後の変更")
     if phase == "push":
+        if job["attempts"] >= 8:
+            halt(store, job, "8試行上限。再計画または追加予算の判断が必要です。")
+            return
+        research.verify(issue, job["base"])
         fidelity.verify(job, issue, head)
         require(job["workflow"] == symphony.version(), "push 前に手順が変更されました")
         current = hub.issue(n)
@@ -439,7 +557,7 @@ def advance(store, job, issue, preferred):
             require(row["headRefOid"] == head and row["state"] == "OPEN", "PR 不一致")
             if row["body"] != text:
                 hub.gh("pr", "edit", str(row["number"]), "--body", text)
-        job.update(wait_since=time.time())
+        job.update(wait_since=time.time(), refreshed_ci=False)
         store.save(job, "ci")
         return
     if row and row["state"] == "MERGED" and row["headRefOid"] == head:
@@ -447,7 +565,8 @@ def advance(store, job, issue, preferred):
         return
     if phase == "ci":
         require(row and row["headRefOid"] == head and row["state"] == "OPEN", "PR 状態変更")
-        if row.get("baseRefOid") != job["base"]:
+        if (row.get("baseRefOid") != job["base"] or row["mergeStateStatus"] in ("BEHIND", "DIRTY")
+                or time.time() - job["wait_since"] > 7200):
             hub.git("fetch", "origin", "main")
             latest = hub.git("rev-parse", "origin/main")
         else:
@@ -456,21 +575,29 @@ def advance(store, job, issue, preferred):
             if job["attempts"] >= 8:
                 halt(store, job, "先行 PR 統合時に試行上限。取り込み方針の判断が必要です。")
                 return
-            job.update(integrating=latest)
+            job.update(integrating=latest, recovery="最新 main を取り込み再レビュー")
             store.save(job, "integrate")
             return
     status, failed = hub.verdict(row, head)
     if status == "wait":
-        if time.time() - job["wait_since"] > 7200:
-            halt(store, job, "必須チェック未確認またはマージ不可が2時間継続。PR の確認が必要です。")
+        expired = time.time() - job["wait_since"] > 7200
+        if expired and not job.get("refreshed_ci") and row["mergeStateStatus"] in ("UNKNOWN", "UNSTABLE", "BEHIND"):
+            job.update(refreshed_ci=True, wait_since=time.time(), recovery="GitHub の状態を再照会中")
+            store.save(job)
+            return
+        if expired:
+            halt(store, job, "必須チェック未確認またはマージ不可が継続。再送せず CI と main を再照合します。", "retry")
         return
     if status == "failed":
+        job.pop("recovery", None)
         reason = failure(job, failed)
         if reason:
-            halt(store, job, reason + "\n" + "\n".join(job["links"]) + "\n原因と再開方針の判断が必要です。")
+            kind = "replan" if job["attempts"] < 8 else "escalated"
+            halt(store, job, reason + "\n" + "\n".join(job["links"]), kind)
         else:
             store.save(job, "implement")
         return
+    job.pop("recovery", None)
     comparison = fidelity.verify(job, issue, head)
     review = "\n\n".join([job["result"]["report"], *job["reviews"], comparison])
     text = hub.description(issue, job["result"], review, *hub.evidence(row, issue["ui"]))
@@ -500,9 +627,12 @@ def advance(store, job, issue, preferred):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["doctor", "status", "audit", "plan", "issue", "promote", "queue", "watch", "run", "step"])
+    parser.add_argument("action", choices=["release", "doctor", "status", "audit", "plan", "issue", "promote", "queue", "survey", "watch", "run", "step"])
     parser.add_argument("--worker", choices=["codex", "claude", "mixed"], default="codex")
+    parser.add_argument("--issue", type=int)
     args = parser.parse_args()
+    if (args.action == "release") != (args.issue is not None) or (args.issue is not None and args.issue <= 0):
+        parser.error("release は --issue に正の番号を指定してください")
     os.umask(0o077)
     os.chdir(ROOT)
     if args.action == "doctor":
@@ -510,39 +640,65 @@ def main():
         print(len(plan.criteria()), "AC,", len(plan.references()), "参照ペア")
         usage = quota.probe()
         print(quota.ASTRA, "low", usage, "% / 90%")
+        status = quota.claude_decision()
+        print(quota.OPUS, status["reason"], [(name, w[0]) for name, w in
+              zip(("5時間%", "週間%", "Opus週間%"), status["windows"]) if w])
         quota.select("implement", "codex", usage, False)
-        print(quota.OPUS, "利用可" if quota.claude_available() else "未確認または80%以上。利用しません")
         return
     STATE.mkdir(parents=True, exist_ok=True)
     store = Store(STATE / "state.sqlite")
     if args.action == "status":
-        for n, in store.db.execute("SELECT id FROM jobs ORDER BY id"):
+        for n, in store.db.execute("SELECT id FROM jobs WHERE id >= 0 ORDER BY id"):
             job = store.get(n)
-            print(n, job["phase"], job["attempts"], job.get("head", "-"))
+            print(n, job["phase"], job["attempts"], job.get("head", "-"), job.get("recovery", ""))
         return
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.action == "release":
+            symphony.release(store, args.issue)
+            return
         if args.action == "audit":
             require(not audit(), "本家との差分あり")
             return
-        if args.action not in ("queue", "run", "watch", "step"):
+        if args.action not in ("queue", "survey", "run", "watch", "step"):
             quota.select("implement", "codex", quota.probe(), False)
         require(hub.git("branch", "--show-current") == "main" and not hub.git("status", "--porcelain"),
                 "専用のクリーンな main が必要です")
         hub.login(STATE)
+        if args.action == "survey":
+            research.research_next(store, hub.issues())
+            return
         if args.action in ("plan", "issue", "promote"):
             hub.git("fetch", "origin", "main")
             require(hub.git("rev-parse", "HEAD") == hub.git("rev-parse", "origin/main"), "main を同期してください")
             issues = hub.issues()
             if args.action == "plan":
                 require(not any(i["state"] == "open" and hub.labels(i).intersection(
-                    {"loop:planned", "loop:ready", "loop:in-progress", "loop:replan", "loop:escalated"})
+                    {"loop:planned", "loop:ready", "loop:in-progress", "loop:retry", "loop:replan", "loop:escalated"})
                     for i in issues.values()), "未完了 Issue と重複するため停止")
                 design(store, issues)
             elif args.action == "promote":
                 promote(store, issues)
             else:
                 publish_plan(store, issues)
+        elif args.action in ("run", "watch"):
+            research.research_next(store, symphony.read_issues())
+            while True:
+                symphony.dispatch(store, STATE, args.worker, "run", advance)
+                items = symphony.read_issues()
+                active = [i for i in items.values() if i["state"] == "open" and
+                          hub.labels(i) & {"loop:ready", "loop:in-progress", "loop:retry"}]
+                if not active:
+                    hub.git("fetch", "origin", "main")
+                    require(not hub.git("status", "--porcelain"), "main に未保存変更")
+                    require(not hub.git("diff", "--name-only", "HEAD..origin/main", "--", "scripts/loop_v2",
+                                        ".github/scripts", "WORKFLOW.md"), "制御器更新。同期して再起動してください")
+                    hub.git("merge", "--ff-only", "origin/main")
+                    if research.research_next(store, items, invoke):
+                        continue
+                if args.action == "run":
+                    return
+                time.sleep(symphony.workflow()[0]["poll_seconds"])
         else:
             symphony.dispatch(store, STATE, args.worker, args.action, advance)
 
