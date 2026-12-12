@@ -21,7 +21,7 @@ from quota import Stop
 
 WORKFLOW = ROOT / "WORKFLOW.md"
 CI = {"ci", "merging"}
-HOLD = {"loop:planned", "loop:escalated", "loop:replan", "loop:canary", "loop:bootstrap"}
+HOLD = {"loop:retry", "loop:planned", "loop:escalated", "loop:replan", "loop:canary", "loop:bootstrap"}
 
 
 def workflow():
@@ -71,8 +71,12 @@ def permitted(item, phase):
         return item["state"] == "closed" or ("loop:in-progress" in labels and not labels & HOLD)
     if item["state"] != "open":
         return False
+    if phase in ("retry", "replanning"):
+        expected = "loop:retry" if phase == "retry" else "loop:replan"
+        state = labels & (HOLD | {"loop:in-progress", "loop:ready"})
+        return state in ({expected}, {"loop:in-progress"})
     if phase == "reporting":
-        return bool(labels & {"loop:in-progress", "loop:escalated", "loop:replan"})
+        return bool(labels & {"loop:in-progress", "loop:escalated", "loop:replan", "loop:retry"})
     if labels & HOLD:
         return False
     if phase in ("new", "escalated", "replan"):
@@ -111,7 +115,7 @@ def candidates(store, items, config, running, readonly=False):
         if item["state"] == "closed" and n not in running:
             if n not in unconfirmed:
                 continue
-        elif not tags.intersection({"loop:ready", "loop:in-progress", "loop:escalated", "loop:replan"}) and n not in running:
+        elif not tags.intersection({"loop:retry", "loop:ready", "loop:in-progress", "loop:escalated", "loop:replan"}) and n not in running:
             continue
         job = store.get(n)
         phase = job["phase"]
@@ -154,6 +158,7 @@ def candidates(store, items, config, running, readonly=False):
                 require(not ("loop:in-progress" in tags), "他の制御器が予約済み")
             if phase == "escalated" and not readonly:
                 answers = decisions(job)
+                job.pop("replans", None)
                 ci = (job.get("reason", "").startswith("必須チェック未確認") and job.get("head")
                       and job.get("reviewed") == job.get("published") == job["head"])
                 if job.get("mismatches", 0) >= 3 and not job.get("comparisons"):
@@ -164,7 +169,9 @@ def candidates(store, items, config, running, readonly=False):
                 store.save(job, "claim")
             if phase == "replan" and not readonly:
                 require(row != job["issue"], "再計画内容が未変更")
-                job.update(issue=row, differences=[], mismatches=0, last_mismatch_tree=None)
+                job.update(issue=row, replans=0, differences=[], last_mismatch_tree=None)
+                for key in ("strategy", "recovery", "targets", "comparisons", "stalled"):
+                    job.pop(key, None)
                 store.save(job, "claim")
             queue.append((job, row))
         except (Stop, ValueError, KeyError, TypeError, AttributeError) as error:
@@ -331,7 +338,7 @@ def dispatch(store, state, preferred, action, advance):
                 for n, (process, row, _) in list(running.items()):
                     item = tracker.items[n]
                     phase = store.get(n)["phase"]
-                    if phase in ("merged", "escalated", "replan"):
+                    if phase in ("merged", "escalated", "replan", "reporting", "replanning", "retry"):
                         continue
                     if not permitted(item, phase) or plan.parse(item) != row:
                         cancel(process)

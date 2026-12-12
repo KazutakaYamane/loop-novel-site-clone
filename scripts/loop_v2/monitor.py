@@ -18,7 +18,7 @@ import quota
 HERE = Path(__file__).resolve().parent
 REPO = "KazutakaYamane/loop-novel-site-clone"
 DATA = {"alerts": [], "loading": True}
-ACTIVE = {"loop:in-progress", "loop:ready", "loop:planned", "loop:replan", "loop:escalated"}
+ACTIVE = {"loop:retry", "loop:in-progress", "loop:ready", "loop:planned", "loop:replan", "loop:escalated"}
 
 
 def codex_windows():
@@ -132,7 +132,9 @@ def snapshot(state, log, remote):
             pending = True
         elif "loop:escalated" in row["tags"] or phase == "escalated":
             alerts.append(f"#{n} オーナーの判断待ち。Issue のコメントを確認してください")
-        elif "loop:replan" in row["tags"] or phase == "replan":
+        elif phase in ("retry", "replanning"):
+            pending = True
+        elif phase == "replan" or (not phase and "loop:replan" in row["tags"]):
             alerts.append(f"#{n} 再計画待ち")
         elif phase != "merged" and (phase or "loop:in-progress" in row["tags"]):
             pending = True

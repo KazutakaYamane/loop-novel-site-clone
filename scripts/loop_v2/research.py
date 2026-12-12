@@ -195,7 +195,7 @@ def research_next(store, items, invoke=None):
             continue
         choices.append((item, screen, deps, sig))
     opened = [i for i in items.values() if i["state"] == "open" and hub.labels(i) &
-              {"loop:in-progress","loop:ready","loop:planned","loop:replan","loop:escalated"} and "## AC" in (i["body"] or "")]
+              {"loop:in-progress","loop:ready","loop:planned","loop:retry","loop:replan","loop:escalated"} and "## AC" in (i["body"] or "")]
     for item,screen,deps,sig in choices:
         prior = store.db.execute("SELECT reason FROM research WHERE id=? AND status='waiting'", (item["number"],)).fetchone()
         if not prior or not any(prior[0] == f"変更先が #{i['number']} と重複" for i in opened):
@@ -234,7 +234,7 @@ def research_next(store, items, invoke=None):
             "調査中に入力が変更されました")
     require(not any(f"AC-F9{n}-" in (i["body"] or "") for i in latest.values()), "既存 Issue と重複")
     opened = [i for i in latest.values() if i["state"] == "open" and hub.labels(i) &
-              {"loop:in-progress","loop:ready","loop:planned","loop:replan","loop:escalated"} and "## AC" in (i["body"] or "")]
+              {"loop:in-progress","loop:ready","loop:planned","loop:retry","loop:replan","loop:escalated"} and "## AC" in (i["body"] or "")]
     for other in opened:
         files = plan.parse(other)["files"]
         if any(plan.overlap(a,b) for a in files for b in row["files"]):

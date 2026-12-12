@@ -1,4 +1,5 @@
 """比較の進捗と復旧方針。再試行の判定は合格判定から独立させる。"""
+import json
 import os
 import subprocess
 
@@ -111,3 +112,24 @@ def refresh_mounts(number):
                                   '{{index .Config.Labels "com.docker.compose.project.working_dir"}}', name)
             require(directory == os.getcwd(), "既存コンテナの作業場所が不一致")
             subprocess.run(["docker", "rm", "-f", name], check=True, timeout=60)
+
+
+def strategy(job, issue, invoke):
+    case = dict(issue=issue, reason=job["reason"], previous=job.get("strategy", ""),
+                diagnostics=job.get("diagnostics", []), differences=job.get("differences", []))
+    prompt = """読み取り専用。技術的な中断について、原因、従来と異なる修正手順、AC ごとの検証を提案する。
+既存 Issue の中で作業を小さな手順に分ける。AC、対象範囲、依存、変更予定パス、資料、上限を変更しない。
+別 Issue への分割や範囲の変更が必要なら status=split と分割案、要件衝突・保護対象・追加予算は
+status=escalated と必要な判断。それ以外は {"status":"planned","report":"具体的な手順"}。
+""" + json.dumps(case, ensure_ascii=False)
+    proposal = invoke("plan", prompt)
+    report = proposal["report"].strip()
+    require(report and proposal["status"] in ("planned", "split", "escalated"), "再計画の応答不正")
+    if proposal["status"] != "planned":
+        return proposal["status"], report
+    check = invoke("critic", """読み取り専用。元 Issue と再計画を独立に検証。AC、対象範囲、検査、
+保護規則を維持し、原因に対し新しい有効な修正手順があれば clean。計画不備は revise、
+人間の判断が必要な要件・権限の問題は escalated。{"status":"clean","report":"根拠"}。
+""" + json.dumps(dict(issue=issue, reason=job["reason"], proposal=report), ensure_ascii=False))
+    require(check["status"] in ("clean", "revise", "escalated") and check["report"].strip(), "再計画の批評不正")
+    return ("clean", report) if check["status"] == "clean" else (check["status"], check["report"])

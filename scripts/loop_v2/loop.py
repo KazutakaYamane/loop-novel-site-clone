@@ -157,12 +157,12 @@ def promote(store, items):
     """GitHub 上の計画を新しいセッションで批評してから待ち行列に入れる。"""
     opened = [item for item in items.values() if item["state"] == "open"
               and hub.labels(item).intersection({"loop:planned", "loop:ready", "loop:in-progress",
-                                                 "loop:escalated", "loop:replan"}) and symphony.acs(item)]
+                                                 "loop:escalated", "loop:retry", "loop:replan"}) and symphony.acs(item)]
     planned = [item for item in opened if "loop:planned" in hub.labels(item)]
     require(planned, "昇格対象の計画がありません")
     require(all(item["user"]["login"] in ("KazutakaYamane", os.environ["LOOP_BOT"])
                 for item in opened), "Issue 発行者が不明")
-    require(all(not (hub.labels(item) & {"loop:escalated", "loop:replan", "loop:in-progress", "loop:ready"})
+    require(all(not (hub.labels(item) & {"loop:escalated", "loop:retry", "loop:replan", "loop:in-progress", "loop:ready"})
                 for item in planned), "計画ラベルの競合")
     rows = plan.validate([plan.parse(i) for i in opened], symphony.remaining(items),
                          fidelity.TARGETS, symphony.completed(items))
@@ -178,7 +178,7 @@ def promote(store, items):
     require({i["number"] for i in opened} == {
         n for n, i in latest.items() if i["state"] == "open" and symphony.acs(i)
         and hub.labels(i).intersection({"loop:planned", "loop:ready", "loop:in-progress",
-                                       "loop:escalated", "loop:replan"})}, "批評中に Issue の集合が変更されました")
+                                       "loop:escalated", "loop:retry", "loop:replan"})}, "批評中に Issue の集合が変更されました")
     for item in opened:
         current = latest[item["number"]]
         require(current["state"] == "open" and plan.parse(current) == plan.parse(item)
@@ -225,16 +225,67 @@ def publish_plan(store, all_issues):
 
 
 def halt(store, job, report, kind="escalated"):
+    if kind == "replan" and job.get("replans", 0) >= 2:
+        kind = "hold_plan"
+    if job["phase"] != "reporting":
+        job["report_number"] = job.get("report_number", 0) + 1
     job.update(reason=report, disposition=kind)
     store.save(job, "reporting")
-    marker = "<!-- v2-" + hashlib.sha256(report.encode()).hexdigest() + " -->"
+    token = f'{job.get("report_number", 0)}:{kind}:{report}'
+    marker = "<!-- v2-" + hashlib.sha256(token.encode()).hexdigest() + " -->"
     number = str(job["id"])
     comments = json.loads(hub.gh("issue", "view", number, "--json", "comments"))["comments"]
     if not any(marker in item["body"] for item in comments):
         hub.gh("issue", "comment", number, "--body", marker + "\n" + report)
     job["decision_after"] = marker
-    hub.relabel(number, "loop:in-progress", "loop:" + kind)
-    store.save(job, kind)
+    target = "replan" if kind == "hold_plan" else kind
+    labels = hub.labels(hub.issue(number))
+    if "loop:" + target not in labels:
+        require("loop:in-progress" in labels and not labels & symphony.HOLD, "報告中に予約変更")
+        hub.relabel(number, "loop:in-progress", "loop:" + target)
+    if kind == "retry":
+        job.update(retry_at=time.time() + 300, recovery="必須 CI と main を5分後に再照合")
+    if kind == "escalated":
+        job.pop("recovery", None)
+    if kind == "hold_plan":
+        job.update(recovery="分割案または計画変更待ち")
+    if kind == "replan":
+        job.update(recovery="AI が再計画・独立批評を実施")
+    store.save(job, "replanning" if kind == "replan" else target)
+
+
+def resume_technical(store, job, issue):
+    require(job["phase"] in ("retry", "replanning"), "自動復旧対象外")
+    retry = job["phase"] == "retry"
+    n = job["id"]
+    label = "loop:retry" if retry else "loop:replan"
+    current = hub.issue(n)
+    require(symphony.permitted(current, job["phase"]) and plan.parse(current) == issue, "復旧対象の変更")
+    if label in hub.labels(current):
+        hub.relabel(n, label, "loop:in-progress")
+    if retry:
+        job.pop("retry_at", None)
+        job.update(wait_since=time.time(), recovery="CI 再照合中")
+        store.save(job, "ci")
+        return
+    if job["seconds"] >= 1800 or job["usd"] >= 30 or job["attempts"] >= 8:
+        halt(store, job, "再計画の予算上限。追加予算の判断が必要です。")
+        return
+    if job.get("replans", 0) >= 2:
+        halt(store, job, "再計画の検証回数上限。計画の変更待ちです。", "hold_plan")
+        return
+    job["replans"] = job.get("replans", 0) + 1
+    status, report = recovery.strategy(job, issue, lambda role, prompt: invoke(store, job, role, prompt))
+    if status != "clean":
+        kind = {"revise": "replan", "split": "hold_plan", "escalated": "escalated"}[status]
+        halt(store, job, report, kind)
+        return
+    current = hub.issue(n)
+    require(symphony.permitted(current, "implement") and plan.parse(current) == issue, "再計画中に予約変更")
+    plan.validate([issue], set(issue["ac"]), fidelity.TARGETS, issue["depends"])
+    fidelity.validate(issue)
+    job.update(strategy=report, recovery="再計画を批評済み・別の手順で修正", stalled=0)
+    store.save(job, "implement")
 
 
 def failure(job, jobs):
@@ -265,7 +316,7 @@ def review_candidate(store, job, issue, head):
     require(head == job["head"] and not hub.git("status", "--porcelain"), "検証前の変更")
     tree = hub.git("rev-parse", "HEAD^{tree}")
     if tree in (job.get("tree"), job.get("last_mismatch_tree")):
-        halt(store, job, "連続した試行で変更差分が同じです。\n" + str(job.get("links")))
+        halt(store, job, "連続した試行で変更差分が同じです。\n" + str(job.get("links")), "replan")
         return
     source = job["source"]
     research.verify(issue, job["base"])
@@ -323,6 +374,7 @@ def review_candidate(store, job, issue, head):
             for key in ("last_mismatch_tree", "recovery", "targets", "stalled", "repair_worker"):
                 job.pop(key, None)
             job.pop("comparisons", None)
+            job.pop("strategy", None)
             job.update(reviewed=head, tree=tree, differences=[], mismatches=0)
             store.save(job, "push")
             return
@@ -332,8 +384,11 @@ def review_candidate(store, job, issue, head):
     job["mismatches"] = job.get("mismatches", 0) + 1
     job["differences"] = differences
     job["last_mismatch_tree"] = tree
+    if 5 <= job["mismatches"] < 8 and not job.get("replans") and not job["comparisons"][-1]["improved"]:
+        halt(store, job, "画面・ローカル検証の修正を再計画します。\n" + "\n".join(differences), "replan")
+        return
     if job["mismatches"] >= 8:
-        halt(store, job, "ローカル検証または本家比較で8回の修正上限に到達。以下の差異が残り、範囲か参照の判断が必要です。\n"
+        halt(store, job, "ローカル検証または本家比較で8回の修正上限に到達。追加試行の判断が必要です。\n"
              + "\n".join(differences))
         return
     store.save(job, "implement")
@@ -379,6 +434,9 @@ def advance(store, job, issue, preferred):
     require(path.resolve() == path, "作業場所が変更されました")
     os.chdir(path)
     require(hub.git("branch", "--show-current") == branch, "作業ブランチ不一致")
+    if phase in ("retry", "replanning"):
+        resume_technical(store, job, issue)
+        return
     if phase == "setup":
         require(not hub.git("status", "--porcelain", "--", "docker", "backend/public"),
                 "コンテナ用ファイルの変更を確認してください")
@@ -444,7 +502,7 @@ def advance(store, job, issue, preferred):
         if targets:
             prompt += "数値配列は PC、スマホ順。参照は images 順。必要時は docs/kakuyomu-reference/ の画面名-{pc,sp}.png も確認。\n"
             prompt += json.dumps(dict(targets=targets, images=list(selected)), ensure_ascii=False) + "\n"
-        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair,
+        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair, strategy=job.get("strategy", ""),
                                   local_error=job.get("local_error", ""),
                                   previous=context.clip((job.get("result") or {}).get("report", ""), 700),
                                   differences=job.get("differences", [])), ensure_ascii=False, separators=(",", ":"))
@@ -528,13 +586,14 @@ def advance(store, job, issue, preferred):
             store.save(job)
             return
         if expired:
-            halt(store, job, "必須チェック未確認またはマージ不可が2時間継続。PR の確認が必要です。")
+            halt(store, job, "必須チェック未確認またはマージ不可が継続。再送せず CI と main を再照合します。", "retry")
         return
     if status == "failed":
         job.pop("recovery", None)
         reason = failure(job, failed)
         if reason:
-            halt(store, job, reason + "\n" + "\n".join(job["links"]) + "\n原因と再開方針の判断が必要です。")
+            kind = "replan" if job["attempts"] < 8 else "escalated"
+            halt(store, job, reason + "\n" + "\n".join(job["links"]), kind)
         else:
             store.save(job, "implement")
         return
@@ -615,7 +674,7 @@ def main():
             issues = hub.issues()
             if args.action == "plan":
                 require(not any(i["state"] == "open" and hub.labels(i).intersection(
-                    {"loop:planned", "loop:ready", "loop:in-progress", "loop:replan", "loop:escalated"})
+                    {"loop:planned", "loop:ready", "loop:in-progress", "loop:retry", "loop:replan", "loop:escalated"})
                     for i in issues.values()), "未完了 Issue と重複するため停止")
                 design(store, issues)
             elif args.action == "promote":
@@ -628,7 +687,7 @@ def main():
                 symphony.dispatch(store, STATE, args.worker, "run", advance)
                 items = symphony.read_issues()
                 active = [i for i in items.values() if i["state"] == "open" and
-                          hub.labels(i) & {"loop:ready", "loop:in-progress"}]
+                          hub.labels(i) & {"loop:ready", "loop:in-progress", "loop:retry"}]
                 if not active:
                     hub.git("fetch", "origin", "main")
                     require(not hub.git("status", "--porcelain"), "main に未保存変更")

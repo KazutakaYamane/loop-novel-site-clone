@@ -21,7 +21,7 @@
 </main>
 <script>
 const el=id=>document.getElementById(id), button=el('notify')
-const phases={claim:'予約',setup:'環境構築',implement:'実装',review:'独立レビュー・検証',push:'送信',pr:'PR作成',ci:'CI待ち',integrate:'先行変更の統合',merging:'マージ確認',merged:'マージ済み',reporting:'報告中',escalated:'判断待ち',replan:'再計画',ready:'着手待ち',planned:'計画検証待ち','in-progress':'予約済み'}
+const phases={retry:'再照合待ち',replanning:'自動再計画',claim:'予約',setup:'環境構築',implement:'実装',review:'独立レビュー・検証',push:'送信',pr:'PR作成',ci:'CI待ち',integrate:'先行変更の統合',merging:'マージ確認',merged:'マージ済み',reporting:'報告中',escalated:'判断待ち',replan:'再計画',ready:'着手待ち',planned:'計画検証待ち','in-progress':'予約済み'}
 const stamp=t=>t?new Date(t*1000).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'未取得'
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e
@@ -52,6 +52,7 @@ function group(r){
  if(r.phase==='merged')return 5
  if(r.research==='decision'||r.phase==='escalated'||r.tags.includes('loop:escalated'))return 4
  if(r.tags.includes('enhancement'))return ['investigating','publishing','issued'].includes(r.research)?1:0
+ if(['retry','replanning'].includes(r.phase))return 3
  if(r.phase==='replan'||r.tags.includes('loop:replan')||r.tags.includes('loop:planned'))return 1
  if(r.tags.includes('loop:ready')&&(!r.phase||r.phase==='new'))return 2
  return 3

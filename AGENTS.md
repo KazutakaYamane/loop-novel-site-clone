@@ -24,7 +24,8 @@ The orchestrator (`scripts/loop/`) drives the loop through these issue and PR la
 - `loop:planned`: an issue created by planning that has not passed validation yet.
 - `loop:ready`: an issue that passed validation and can be picked up. Only the orchestrator applies it.
 - `loop:in-progress`: an iteration is working on the issue. Only the orchestrator applies and removes it.
-- `loop:replan`: the issue's split is wrong and a replan iteration must fix it (see "Replanning").
+- `loop:retry`: the orchestrator will recheck a technical condition and resume the saved phase without owner approval.
+- `loop:replan`: the approach or issue split needs replanning (see "Replanning").
 - `loop:escalated`: the issue needs a decision from the human.
 - `loop:canary`: a harness self-test PR. It is never merged.
 
@@ -37,6 +38,8 @@ The orchestrator (`scripts/loop/`) drives the loop through these issue and PR la
 [Planning](docs/adr/0041-role-instructions.md#planning) is part of these instructions. Planners, critics and replanners must read it first. For implementation conflicts use `SHARED_ADDITIVE` in `scripts/loop/issues.py` and the following rules.
 
 ### Replanning
+
+- For a technical failure within the existing issue, the orchestrator asks a read-only planner for a different approach and a fresh critic to check it. It can resume automatically after a clean critique. Keep the ACs, evidence, permitted files, dependencies, budget and CI gates unchanged. If a different split is necessary, leave the proposal for the planning workflow below.
 
 - When an implementation iteration finds that its issue cannot fit in one PR, depends on an issue it does not list, cannot be done without editing source files another open `loop:*` issue is likely to edit (shared additive files do not count, see "Planning"), or must update an existing visual baseline that its issue's "Likely files" does not name, it does not escalate. It stops, leaves the branch as described under "Stopping and escalating", labels the issue `loop:replan`, and comments with the reason.
 - A replan iteration then edits, splits, adds dependencies to, or removes unneeded dependencies from the affected open issues. The result goes through the same validation as planning before it returns to `loop:ready`. A replan never moves an acceptance criteria ID into a closed issue.
@@ -134,11 +137,15 @@ Authentication, authorization, session, and token handling are implemented by th
 
 ## Stopping and escalating
 
-An attempt is one push to the PR and the CI run it triggers. Stop the iteration and escalate when any of these holds:
+An attempt is one push to the PR and the CI run it triggers. The orchestrator classifies failures before requesting an owner decision.
 
-- the same check fails with the same error on 3 consecutive attempts
-- 2 consecutive attempts leave the diff effectively unchanged
-- the iteration reaches its attempt limit, Claude cost limit, or explicitly configured Codex execution-time limit
+- Automatically retry transient service, worktree, and CI availability problems. Check the reservation, saved commit and remote state first. Never repeat an external write with an unknown result. Isolate an unsafe or repeatedly interrupted job and continue independent work.
+- Stop repeating the same approach and replan when the same check fails with the same error on 3 consecutive attempts, two consecutive attempts leave the diff effectively unchanged, or visual repairs stall. Replanning and retrying within budget do not require an owner comment. Neither resets usage, attempt limits, or the required checks.
+- Only the orchestrator may restore a missing worktree at its saved location from the matching existing branch and commit. Workers still may not create worktrees.
+
+Use `loop:escalated` only when a human decision is needed. In particular, stop and escalate when any of these holds:
+
+- further work requires increasing the configured attempt, cost, or execution-time budget
 - the issue's acceptance criteria are ambiguous, contradict each other, or contradict an ADR
 - the change falls under "Changes that need a human" or needs a protected path
 
@@ -153,7 +160,7 @@ If you think the harness itself (these rules, hooks, CI) caused the failure, say
 
 ## Human decisions
 
-The human only chooses; agents do everything else. The loop (the orchestrator and every iteration) runs as the loop's GitHub App (`LOOP_APP_ID` in `scripts/loop/config`); `gh` and `git push` get a short-lived App token through `scripts/loop/bin/gh` and `scripts/loop/app_token.py`. A main chat runs as the owner account (`CODEOWNER`), watches the loop, shows the human the options for each escalation, and records the chosen one with `scripts/loop/ctl.sh` (`.claude/skills/loop-operator`). A decision counts only when the owner account wrote it; CI's guard and `scripts/loop/issues.py` check the comment's author.
+Technical retries and replanning cannot grant approvals or clear a pending owner decision. The human only chooses; agents do everything else. The loop (the orchestrator and every iteration) runs as the loop's GitHub App (`LOOP_APP_ID` in `scripts/loop/config`); `gh` and `git push` get a short-lived App token through `scripts/loop/bin/gh` and `scripts/loop/app_token.py`. A main chat runs as the owner account (`CODEOWNER`), watches the loop, shows the human the options for each escalation, and records the chosen one with `scripts/loop/ctl.sh` (`.claude/skills/loop-operator`). A decision counts only when the owner account wrote it; CI's guard and `scripts/loop/issues.py` check the comment's author.
 
 - To change existing tagged test case files, escalate as above and add a request block to the comment: a line `<!-- loop:test-change-request -->` followed, with no blank line, by one line per file, ``- `<path>`: <what changes and why>``. Only test case files can be requested; `arch()` tests, test support files, and check configuration cannot.
 - When the human approves, the owner's comment with `<!-- loop:test-change-approval -->` lists the approved files. The hook and CI's guard then allow those files, and nothing else, to change in the PR that closes the issue. Change them only as the request describes; never weaken an assertion beyond it.
