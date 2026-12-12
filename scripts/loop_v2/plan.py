@@ -50,7 +50,7 @@ def validate(rows, expected, refs, closed=()):
                 and r["files"] and r["scope"].strip() and r["title"].strip(), "Issue 書式不正")
         require(set(r["refs"]) <= set(refs) and (not r["ui"] or r["refs"]), "参照不足")
         for path in r["files"]:
-            require(not Path(path).is_absolute() and ".." not in Path(path).parts
+            require(path and path != "." and str(Path(path)) == path and not Path(path).is_absolute() and ".." not in Path(path).parts
                     and not re.search(r"[?*\[\]\s]", path.removesuffix("/**")), "対象パス不正")
         require(set(r["depends"]) <= ids.union(closed), "依存先不明")
         graph[r["id"]] = set(r["depends"]) - set(closed)
@@ -79,12 +79,19 @@ def body(row, mapping):
 
 
 def parse(issue):
-    parts = re.split(r"^## (.+?)\s*$", issue["body"].replace("\r", ""), flags=re.M)
+    text = re.sub(r"<!--.*?-->", "", issue["body"].replace("\r", ""), flags=re.S)
+    parts = re.split(r"^## (.+?)[ \t]*$", text, flags=re.M)
+    require(parts[1::2] == ["AC", "Depends on", "Likely files", "Scope", "Out of scope", "Notes"],
+            "Issue テンプレートの見出しが不正")
     sections = dict(zip(parts[1::2], parts[2::2], strict=True))
     def items(name):
         return [s.strip().strip(chr(96)) for s in re.findall(r"^- (.+)$", sections[name], re.M)
                 if s.strip() != "なし"]
     notes = json.loads(sections["Notes"].strip())
+    require(isinstance(notes, dict) and isinstance(notes.get("refs"), list)
+            and all(isinstance(name, str) for name in notes["refs"])
+            and type(notes.get("ui")) is bool, "Notes の refs と ui が不正")
+    require(sections["Out of scope"].strip(), "対象外を明記してください")
     return dict(id=issue["number"], title=issue["title"], ac=items("AC"),
                 depends=[int(v.removeprefix("#")) for v in items("Depends on")],
                 files=items("Likely files"), scope=sections["Scope"].strip(),

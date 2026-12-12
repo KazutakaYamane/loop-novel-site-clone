@@ -1,6 +1,6 @@
-# 新ループの操作手順
+# GitHub Issues を使う Symphony 型ループの操作手順
 
-エントリポイントは `scripts/loop_v2/loop.py`。Python 標準ライブラリで動く。従来の起動コマンドは変更しない。同じリポジトリで両方を同時に起動しない。
+[OpenAI Symphony の仕様](https://github.com/openai/symphony/blob/main/SPEC.md)にある Issue の監視、割り当て、作業環境の分離、実行状態の照合を GitHub Issues 向けに実装した。公式の Linear 用サービスは使わない。Linux / WSL で動作する。エントリポイントは `scripts/loop_v2/loop.py`。Python 標準ライブラリで動く。従来の起動コマンドは変更しない。同じリポジトリで両方を同時に起動しない。
 
 ## モデルと使用枠
 
@@ -32,18 +32,34 @@ python3 -B scripts/loop_v2/loop.py audit
 
 doctor はモデル、Codex 利用枠、Claude の利用可否、AC 数、参照画像台帳を確認する。status はローカル SQLite の状態を表示する。どちらも Issue や PR を変更しない。
 
-以下は運用を切り替えるときに使う。専用のクリーンな main、HTTPS の origin、Docker Compose、GitHub App の鍵、認証済み CLI が必要。鍵は従来と同じ隣接ディレクトリの app-key.pem または LOOP_APP_KEY_FILE で指定する。旧オーケストレーターは起動しない。ADR 0018 と AGENTS.md に従い App 認証、gh ラッパー、guard-hook、Codex の hook 信頼確認、必須ジョブ一覧だけを既存の保護領域から使う。
+以下は運用を切り替えるときに使う。専用のクリーンな main、HTTPS の origin、Docker Compose、GitHub App の鍵、認証済み CLI が必要。鍵は従来と同じ隣接ディレクトリの app-key.pem または LOOP_APP_KEY_FILE で指定する。旧オーケストレーターは起動しない。ADR 0018 と AGENTS.md に従い App 認証、gh ラッパー、guard-hook、Codex の hook 信頼確認、必須ジョブ一覧、並列数の上限を既存の保護領域から使う。
 
-```bash
-python3 -B scripts/loop_v2/loop.py plan
-python3 -B scripts/loop_v2/loop.py issue
-python3 -B scripts/loop_v2/loop.py run
-```
+### キューを用意する
 
-1. plan は完了した Issue の AC を正式要件から引き、残りを分割・検証・批評する。未完了の旧 Issue がある場合は重複を避けて止まる。次期候補だけでは発行しない。
-2. issue は採用済み計画を GitHub に発行し、内容を照合して ready にする。ここから外部書き込みが発生する。
-3. run はこの制御器で発行した計画を依存順に処理する。通常は Codex で実装する。実装を交互に割り当てるには run --worker mixed、Claude 優先には run --worker claude を使う。step は1段階だけ進める。段階によって push やマージも行う。
-4. 各 Issue は専用 worktree を使用する。レビュー済み SHA と必須ジョブを照合し、PR 本文に CI・画面成果物を反映する。マージ直前に実行統計をコメントし、metrics の更新は既存 CI に委ねる。再開には同じコマンドを使う。結果不明の PR 作成やマージは再送しない。
+- 新規計画は `python3 -B scripts/loop_v2/loop.py plan` で正式要件の残りを分割し、検証・批評する。`python3 -B scripts/loop_v2/loop.py issue` で GitHub に発行し、内容を照合して ready にする。既存の未完了計画と重複して発行しない。
+- GitHub 上に計画済みの Issue がある場合、`python3 -B scripts/loop_v2/loop.py promote` で正式 AC の網羅・重複、依存関係、パス競合、両幅の参照を検査し、独立批評を通した loop:planned を loop:ready にする。既存テンプレートの6見出しを維持し、Notes に `{"ui":true,"refs":["reading-preview"]}` のような JSON を置く。画面を変更しない場合は `{"ui":false,"refs":[]}`。従来の自由記述だけの Notes は変換が必要。批評と昇格は監視開始前に行う。
+- 既に ready の Issue は、この制御器で発行した履歴がなくても対象になる。オーナーか指定の GitHub App が作成したものに限る。ラベルだけで対象外の機能や閉じた AC を有効にしない。未調査の候補は ready にしない。
+
+### 実行と停止
+
+|コマンド（先頭に `python3 -B scripts/loop_v2/loop.py`）|動作|
+|---|---|
+|`queue`|GitHub を読み取り、対象と保留理由を表示。予約、モデル起動、Issue 更新なし|
+|`step`|1件の1段階だけ進める。段階に応じて push・マージも行う|
+|`run`|作業可能な Issue を順次処理し、CI 待ちもなくなれば終了|
+|`watch`|空の間もポーリングし、新しい ready を検出。終了は Ctrl+C または SIGTERM|
+|`status`|SQLite の段階、試行回数、コミットを表示。監視中にも利用可|
+
+通常の実装は Codex。新規予約時の `--worker mixed` で交互に割り当て、`--worker claude` で Claude を優先する。途中再開時は保存された優先設定を使い、各 CLI 起動時に使用枠を判定する。実装、独立レビュー、比較、push、PR、CI、マージの順で進める。外部操作の結果が不明な場合は再送せず状態を保持して停止する。
+
+### 並列処理と復旧
+
+[WORKFLOW.md](../../WORKFLOW.md) の先頭は JSON 形式の設定で、本文はすべての担当に渡す指示。初期値は30秒間隔、同時作業2件、CI 待ちが4件に達したら新規受付を抑制する。進行中の実装が CI に入るため待ち件数は一時的に4を超えることがある。既存設定の PARALLELISM が同時作業の上限。
+
+1. 初回は全 Issue、その後は更新時刻の差分を読む。作業途中の Issue を優先し、新規は priority:urgent、high、normal、low の各 priority ラベル、ラベルなしの順。同順位では作成時刻の古い順。依存先の未完了、変更予定パスの競合、Compose のポート区画の衝突は待機する。
+2. 各段階は個別のプロセスで実行する。GitHub App のトークンキャッシュ、作業ディレクトリ、Compose、環境変数を分ける。監視時に閉鎖や予約取り消しを検出した場合は対象の処理を中断する。変更済みの作業ツリーは残す。
+3. CI 照会とマージには別の直列枠を使い、待ち時間に次の実装を進める。先行 PR によって main が変わると後続ブランチに取り込み、再レビュー、比較、push、CI をやり直す。自動統合できない競合は loop:replan として保留する。
+4. 一つの専用チェックアウトで一つの制御器を動かす。複数ホスト間の分散ロックはない。watch 中に plan、promote、queue 等を実行する場合は先に停止する。GitHub 取得の連続失敗、モデル枠の異常、手順・参照の変更、ワーカー異常時は全体を止める。起動時に版が異なる途中ジョブはそのまま再開できない。作業中の版を復元するか、作業内容を確認して再計画する。
 
 ## 本家との差分を同じ Issue で修正する
 
@@ -60,4 +76,4 @@ python3 -B scripts/loop_v2/loop.py run
 
 ## 現時点の範囲
 
-同一チェックアウトの排他ロックで1件ずつ処理する。並列の予約管理、旧 Issue の移行、再分割の自動発行、作業環境の自動削除は未実装。loop:replan は分割理由を残して保留する。未採取画面の自動取得は行わない。新しい参照の採取には [本家参照規則](../kakuyomu-reference.md) が適用される。
+旧ジョブの自動移行、再分割の自動発行、作業環境の自動削除は未実装。loop:replan は分割理由を残して保留する。未採取画面の自動取得は行わない。新しい参照の採取には [本家参照規則](../kakuyomu-reference.md) が適用される。

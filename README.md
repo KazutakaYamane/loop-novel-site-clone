@@ -159,3 +159,7 @@ PR の本文の `AC:` 行に ID を書くと、CI の ac-coverage がそれぞ�
 ## 本家の画面とローカルを比較する
 
 セットアップ済みの専用 worktree で `python3 -B scripts/loop_v2/loop.py audit` を実行する。ローカルにデモユーザーを作成し、既存の採取資料と両幅の画面を比較する。差分があると終了コードは 1 になる。[新ループの操作手順](docs/loop-v2/run.md)と[確認済みの差分](docs/loop-v2/gaps.md)を参照。
+
+## GitHub Issues から実装を進める
+
+[Symphony 型の運用手順](docs/loop-v2/run.md)と [WORKFLOW.md](WORKFLOW.md) に従う。専用の main で `python3 -B scripts/loop_v2/loop.py queue` を使って候補を確認し、`python3 -B scripts/loop_v2/loop.py watch` で継続監視する。実行すると GitHub App が Issue 更新から PR のマージまでを行う。従来の制御器と同時に起動しない。

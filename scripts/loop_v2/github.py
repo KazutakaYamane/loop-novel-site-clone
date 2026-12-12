@@ -47,14 +47,20 @@ def login(state):
                       GIT_CONFIG_KEY_1="credential.https://github.com.helper",
                       GIT_CONFIG_VALUE_1="!" + shlex.join([*auth, "credential"]))
     _, name, email = shell(*auth, "identity").splitlines()
-    os.environ.update(GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
+    os.environ.update(LOOP_BOT=name, GIT_AUTHOR_NAME=name, GIT_AUTHOR_EMAIL=email,
                       GIT_COMMITTER_NAME=name, GIT_COMMITTER_EMAIL=email)
 
 
-def issues():
-    pages = json.loads(gh("api", "--paginate", "--slurp",
-                          "repos/{owner}/{repo}/issues?state=all&per_page=100"))
+def issues(since=None):
+    endpoint = "repos/{owner}/{repo}/issues?state=all&per_page=100"
+    if since:
+        endpoint += "&since=" + since
+    pages = json.loads(gh("api", "--paginate", "--slurp", endpoint))
     return {i["number"]: i for page in pages for i in page if "pull_request" not in i}
+
+
+def issue(number):
+    return json.loads(gh("api", "repos/{owner}/{repo}/issues/" + str(number)))
 
 
 def labels(issue):

@@ -15,6 +15,7 @@ import fidelity
 import github as hub
 import plan
 import quota
+import symphony
 from plan import require
 from quota import Stop
 
@@ -46,11 +47,18 @@ AGENTS.md の Review before merge に従い重要な再現可能な追加不具�
 
 class Store:
     def __init__(self, path):
-        self.db = sqlite3.connect(path)
+        self.db = sqlite3.connect(path, timeout=30)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, data TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS events(id INTEGER, phase TEXT, head TEXT, at INTEGER);
         """)
+
+    def unconfirmed_merges(self):
+        return {row[0] for row in self.db.execute(
+            "SELECT id FROM jobs WHERE json_extract(data, '$.phase')='merging'")}
+
+    def count(self):
+        return self.db.execute("SELECT count(*) FROM jobs WHERE id > 0").fetchone()[0]
 
     def get(self, key):
         row = self.db.execute("SELECT data FROM jobs WHERE id=?", (key,)).fetchone()
@@ -67,20 +75,7 @@ class Store:
 
 
 def invoke(store, job, role, prompt, preferred="codex", images=()):
-    return agents.run(role, RULES + prompt, preferred, job, lambda: store.save(job), images)
-
-
-def completed(all_issues):
-    return {n for n, i in all_issues.items() if i["state"] == "closed" and i.get("state_reason") != "not_planned"}
-
-
-def remaining(all_issues):
-    covered = set()
-    for n in completed(all_issues):
-        part = re.search(r"^## AC\s*$(.*?)(?=^## |\Z)", all_issues[n]["body"] or "", re.M | re.S)
-        if part:
-            covered.update(re.findall(r"AC-F\d+-\d+", part[1]))
-    return plan.criteria() - covered
+    return agents.run(role, symphony.workflow()[1] + "\n" + RULES + prompt, preferred, job, lambda: store.save(job), images)
 
 
 def audit():
@@ -95,7 +90,7 @@ def audit():
 
 
 def design(store, all_issues):
-    expected = remaining(all_issues)
+    expected = symphony.remaining(all_issues)
     if not expected:
         print("未割当の正式 AC なし。既存画面を照合します")
         require(not audit(), "差分あり。閉じた AC を再利用せず修正対象を要件化してください")
@@ -133,12 +128,46 @@ id は計画内の正整数。depends は計画内 ID。必要な過去の Issue
     raise Stop("計画を3回検証しても採用できません")
 
 
+def promote(store, items):
+    """GitHub 上の計画を新しいセッションで批評してから待ち行列に入れる。"""
+    opened = [item for item in items.values() if item["state"] == "open"
+              and hub.labels(item).intersection({"loop:planned", "loop:ready", "loop:in-progress",
+                                                 "loop:escalated", "loop:replan"}) and symphony.acs(item)]
+    planned = [item for item in opened if "loop:planned" in hub.labels(item)]
+    require(planned, "昇格対象の計画がありません")
+    require(all(item["user"]["login"] in ("KazutakaYamane", os.environ["LOOP_BOT"])
+                for item in opened), "Issue 発行者が不明")
+    require(all(not (hub.labels(item) & {"loop:escalated", "loop:replan", "loop:in-progress", "loop:ready"})
+                for item in planned), "計画ラベルの競合")
+    rows = plan.validate([plan.parse(i) for i in opened], symphony.remaining(items),
+                         fidelity.TARGETS, symphony.completed(items))
+    for row in rows:
+        fidelity.validate(row)
+    review = invoke(store, store.get(0), "critic", """GitHub 上の計画を独立に批評する。
+正式要件と照合し、依存・重複・対象外・画面の根拠・変更予定ファイルを確認。
+コードや Issue を変更せず {"status":"clean または revise","report":"具体的な判断理由"} を返す。
+""" + json.dumps(rows, ensure_ascii=False))
+    require(review["status"] == "clean", review["report"])
+    latest = hub.issues()
+    require(symphony.remaining(items) == symphony.remaining(latest), "批評中に完了 AC が変更されました")
+    require({i["number"] for i in opened} == {
+        n for n, i in latest.items() if i["state"] == "open" and symphony.acs(i)
+        and hub.labels(i).intersection({"loop:planned", "loop:ready", "loop:in-progress",
+                                       "loop:escalated", "loop:replan"})}, "批評中に Issue の集合が変更されました")
+    for item in opened:
+        current = latest[item["number"]]
+        require(current["state"] == "open" and plan.parse(current) == plan.parse(item)
+                and hub.labels(current) == hub.labels(item), "批評中に計画が変更されました")
+    for item in planned:
+        hub.relabel(item["number"], "loop:planned", "loop:ready")
+
+
 def publish_plan(store, all_issues):
     job = store.get(0)
     require(job["phase"] in ("planned", "issuing"), "採用済み計画なし")
     require(job["base"] == hub.git("rev-parse", "HEAD"), "計画時から HEAD 変更")
     require(job.get("source") == fidelity.signature(), "計画時から参照・要件が変更されました")
-    rows = plan.validate(job["rows"], remaining(all_issues), fidelity.TARGETS)
+    rows = plan.validate(job["rows"], symphony.remaining(all_issues), fidelity.TARGETS)
     for row in rows:
         fidelity.validate(row)
     mapping = {int(k): v for k, v in job["mapping"].items()}
@@ -261,12 +290,14 @@ def advance(store, job, issue, preferred):
         return
     require(job["issue"] == issue, "作業中に Issue 変更")
     if phase == "claim":
-        current = hub.issues()[n]
+        current = hub.issue(n)
+        require(plan.parse(current) == issue and symphony.permitted(current, phase), "予約対象が変更されました")
         if "loop:ready" in hub.labels(current):
             hub.relabel(n, "loop:ready", "loop:in-progress")
         else:
             require("loop:in-progress" in hub.labels(current), "予約解除済み")
         if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
             hub.git("worktree", "add", "-b", branch, str(path), job["base"])
         store.save(job, "setup")
         return
@@ -277,6 +308,24 @@ def advance(store, job, issue, preferred):
         store.save(job, "implement")
         return
     head = hub.git("rev-parse", "HEAD")
+    if phase == "integrate":
+        latest = job["integrating"]
+        if head == job["reviewed"]:
+            require(not hub.git("status", "--porcelain"), "取り込み前に未コミット変更があります")
+            result = subprocess.run(["git", "merge", "--no-edit", latest])
+            if result.returncode:
+                conflicts = hub.git("diff", "--name-only", "--diff-filter=U")
+                if conflicts:
+                    hub.git("merge", "--abort")
+                halt(store, job, "先行変更の統合に失敗。競合範囲の再計画が必要です。\n" + conflicts, "replan")
+                return
+        else:
+            require(hub.git("rev-parse", "HEAD^1") == job["reviewed"] and
+                    hub.git("rev-parse", "HEAD^2") == latest, "統合中に想定外のコミット")
+        job.update(base=latest, head=hub.git("rev-parse", "HEAD"), rounds=0, tree=None)
+        job.pop("comparison", None)
+        store.save(job, "review")
+        return
     if phase in ("implement", "review"):
         if job["seconds"] >= 1800 or job["usd"] >= 30:
             halt(store, job, "実装・レビューの実行予算上限。追加予算の判断が必要です。")
@@ -327,6 +376,9 @@ def advance(store, job, issue, preferred):
         return
     comparison = fidelity.verify(job, issue, head)
     if phase == "push":
+        require(job["workflow"] == symphony.version(), "push 前に手順が変更されました")
+        current = hub.issue(n)
+        require(symphony.permitted(current, phase) and plan.parse(current) == issue, "push 前に予約解除・Issue変更")
         remote = hub.git("ls-remote", "--heads", "origin", branch).split()
         if not remote or remote[0] != head:
             require((remote[0] if remote else None) == job.get("published"), "リモートの競合")
@@ -353,6 +405,17 @@ def advance(store, job, issue, preferred):
     if row and row["state"] == "MERGED" and row["headRefOid"] == head:
         store.save(job, "merged")
         return
+    if phase == "ci":
+        require(row and row["headRefOid"] == head and row["state"] == "OPEN", "PR 状態変更")
+        hub.git("fetch", "origin", "main")
+        latest = hub.git("rev-parse", "origin/main")
+        if latest != job["base"]:
+            if job["attempts"] >= 8:
+                halt(store, job, "先行 PR 統合時に試行上限。取り込み方針の判断が必要です。")
+                return
+            job.update(integrating=latest)
+            store.save(job, "integrate")
+            return
     status, failed = hub.verdict(row, head)
     if status == "wait":
         if time.time() - job["wait_since"] > 7200:
@@ -381,86 +444,24 @@ def advance(store, job, issue, preferred):
     require(hub.git("rev-parse", "HEAD") == head and not hub.git("status", "--porcelain"),
             "マージ直前の作業ツリー変更")
     fidelity.verify(job, issue, head)
+    current = hub.issue(n)
+    require(symphony.permitted(current, phase) and plan.parse(current) == issue, "マージ直前の Issue 変更")
+    require(hub.git("ls-remote", "origin", "refs/heads/main").split()[0] == job["base"], "マージ直前の main 更新")
     store.save(job, "merging")
     hub.gh("pr", "merge", str(row["number"]), "--squash", "--match-head-commit", head)
     require(hub.pr(branch)["state"] == "MERGED", "マージ未確認")
     store.save(job, "merged")
 
 
-def work(store, preferred, once):
-    while True:
-        os.chdir(ROOT)
-        quota.select("implement", preferred, quota.probe(), False)
-        all_issues = hub.issues()
-        batch = store.get(0)
-        require(batch["phase"] == "issued", "Issue 発行が完了した計画がありません")
-        require(batch.get("source") == fidelity.signature(), "要件・参照の版が計画と不一致。再計画が必要です")
-        mapping = {int(k): v for k, v in batch["mapping"].items()}
-        approved = {mapping[r["id"]]: plan.body(r, mapping) for r in batch["rows"]}
-        require(mapping, "この制御器で発行した計画がありません")
-        active = []
-        ready = []
-        closed = completed(all_issues)
-        for n in mapping.values():
-            job = store.get(n)
-            item = all_issues[n]
-            if job["phase"] == "escalated" and "loop:ready" in hub.labels(item):
-                comments = json.loads(hub.gh("issue", "view", str(n), "--json", "comments"))["comments"]
-                marker = max((i for i, c in enumerate(comments) if job["decision_after"] in c["body"]), default=-1)
-                decisions = [c["body"] for c in comments[marker+1:] if c["author"]["login"] == "KazutakaYamane"
-                             and ("<!-- loop:human-answer -->" in c["body"]
-                                  or "<!-- loop:test-change-approval -->" in c["body"])]
-                require(marker >= 0 and decisions, "オーナーの判断未確認")
-                job.update(answers=decisions, seconds=0, usd=0, errors=[], mismatches=0, last_mismatch_tree=None)
-                store.save(job, "claim")
-            if job["phase"] in ("merged", "escalated", "replan"):
-                continue
-            if job["phase"] == "merging" and n in closed:
-                active.append((job, job["issue"]))
-                continue
-            if item["state"] != "open":
-                require(job["phase"] == "new" and n in closed, "作業中 Issue が閉じられました")
-                continue
-            tags = hub.labels(item)
-            if tags.intersection({"loop:replan", "loop:escalated"}) and job["phase"] != "reporting":
-                continue
-            require(item["body"] == approved[n], "発行後の Issue 本文変更")
-            row = plan.parse(item)
-            require(set(row["ac"]) <= plan.criteria(), "未承認 AC")
-            if job["phase"] != "new":
-                require(job["phase"] in ("claim", "reporting") or "loop:in-progress" in tags, "予約喪失")
-                active.append((job, row))
-            elif "loop:ready" in tags and set(row["depends"]) <= closed:
-                ready.append((job, row))
-        if not active and not ready:
-            if all(store.get(n)["phase"] == "merged" for n in mapping.values()):
-                print("計画内の全 Issue がマージ済み。正式要件外の候補は docs/loop-v2/gaps.md を参照")
-            else:
-                print("実行できる Issue なし。保留中の Issue と依存を確認してください")
-            return
-        job, issue = (active or ready)[0]
-        print(f'#{issue["id"]} {job["phase"]}', flush=True)
-        prior = job["phase"]
-        if prior == "new":
-            hub.git("fetch", "origin", "main")
-        worker = preferred
-        if preferred == "mixed":
-            worker = ("codex", "claude")[list(mapping.values()).index(issue["id"]) % 2]
-        advance(store, job, issue, worker)
-        if once:
-            return
-        if prior == job["phase"] == "ci":
-            time.sleep(30)
-
-
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["doctor", "status", "audit", "plan", "issue", "run", "step"])
+    parser.add_argument("action", choices=["doctor", "status", "audit", "plan", "issue", "promote", "queue", "watch", "run", "step"])
     parser.add_argument("--worker", choices=["codex", "claude", "mixed"], default="codex")
     args = parser.parse_args()
     os.umask(0o077)
     os.chdir(ROOT)
     if args.action == "doctor":
+        print("Symphony", symphony.workflow()[0])
         print(len(plan.criteria()), "AC,", len(plan.references()), "参照ペア")
         usage = quota.probe()
         print(quota.ASTRA, "low", usage, "% / 90%")
@@ -479,11 +480,12 @@ def main():
         if args.action == "audit":
             require(not audit(), "本家との差分あり")
             return
-        quota.select("implement", "codex", quota.probe(), False)
+        if args.action not in ("queue", "run", "watch", "step"):
+            quota.select("implement", "codex", quota.probe(), False)
         require(hub.git("branch", "--show-current") == "main" and not hub.git("status", "--porcelain"),
                 "専用のクリーンな main が必要です")
         hub.login(STATE)
-        if args.action in ("plan", "issue"):
+        if args.action in ("plan", "issue", "promote"):
             hub.git("fetch", "origin", "main")
             require(hub.git("rev-parse", "HEAD") == hub.git("rev-parse", "origin/main"), "main を同期してください")
             issues = hub.issues()
@@ -492,15 +494,20 @@ def main():
                     {"loop:planned", "loop:ready", "loop:in-progress", "loop:replan", "loop:escalated"})
                     for i in issues.values()), "未完了 Issue と重複するため停止")
                 design(store, issues)
+            elif args.action == "promote":
+                promote(store, issues)
             else:
                 publish_plan(store, issues)
         else:
-            work(store, args.worker, args.action == "step")
+            symphony.dispatch(store, STATE, args.worker, args.action, advance)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except KeyboardInterrupt:
+        print("停止。次回は保存した段階から再開します")
+        sys.exit(130)
     except (Stop, OSError, ValueError, KeyError, TypeError, sqlite3.Error, subprocess.SubprocessError) as error:
         print("停止", error if isinstance(error, Stop) else type(error).__name__, file=sys.stderr)
         sys.exit(1)
