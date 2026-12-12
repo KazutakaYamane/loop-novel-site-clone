@@ -46,3 +46,4 @@
 | [0038](0038-combined-independent-review.md) | 独立レビューでコードと本家の再現度を併せて確認する | 採用 |
 | [0039](0039-feature-inventory.md) | 調査中の機能と正式な実装計画を GitHub で区別する | 採用 |
 | [0040](0040-agent-context.md) | 実装とレビューの調査先と失敗箇所を事前に抽出する | 採用 |
+| [0041](0041-role-instructions.md) | 初期構築と計画の専用指示を必要な役割だけが読む | 採用 |
