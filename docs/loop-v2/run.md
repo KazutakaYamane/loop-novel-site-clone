@@ -2,6 +2,12 @@
 
 [OpenAI Symphony の仕様](https://github.com/openai/symphony/blob/main/SPEC.md)にある Issue の監視、割り当て、作業環境の分離、実行状態の照合を GitHub Issues 向けに実装した。公式の Linear 用サービスは使わない。Linux / WSL で動作する。エントリポイントは `scripts/loop_v2/loop.py`。Python 標準ライブラリで動く。従来の起動コマンドは変更しない。同じリポジトリで両方を同時に起動しない。
 
+## 要件を追加する流れ
+
+[機能台帳](inventory.md)の B 番号は調査用。enhancement のみの Issue は実行されない。参照と仕様が揃ったら要件書に固有の AC を追加し、UI では fidelity.py の MANDATORY に画面を関連付ける。新画面には両幅の画像、計測値、到達手順も必要。既存テストと矛盾する場合は先に変更承認を得る。
+
+登録済みの loop:planned がある場合は promote を使う。同じ AC で plan を作り直さない。計画検証では要件書の ID 重複も拒否する。Likely files の Next.js 動的ルートは既存パスの [id] 等を文字どおりに指定する。
+
 ## モデルと使用枠
 
 |役割|優先|Claude を使えないとき|

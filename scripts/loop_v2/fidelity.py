@@ -24,6 +24,7 @@ MANDATORY = {
     "F6-4": ["missing-page"], "F6-5": ["reading-preview"],
     "F7-1": ["new-arrivals"], "F7-2": ["new-arrivals", "public-work"],
     "F9-4": ["session-notice"],
+    "F10-1": ["login"], "F10-2": ["work-settings"],
 }
 
 

@@ -2,6 +2,8 @@
 
 小説投稿サイト「カクヨム」の非公式クローンを、人間がコードを読まずに Claude Code のループだけで作るリポジトリ。人間がレビューする `novel-site-clone` と同じ要件書(`docs/requirements.md`)から作り、速さ・費用・不具合の数を比べる。ループのしくみは [docs/harness/README.md](docs/harness/README.md)、エージェントの規則は [AGENTS.md](AGENTS.md)、設計判断は [docs/adr/](docs/adr/README.md) にある。
 
+[機能台帳と GitHub Issue](docs/loop-v2/inventory.md)に既存機能と今後の計画をまとめている。
+
 | 場所 | 中身 |
 |---|---|
 | `backend/` | Laravel 13(PHP 8.5)の API |

@@ -29,7 +29,9 @@ def references():
 
 
 def criteria():
-    return set(re.findall(r"^- (AC-F\d+-\d+)", (ROOT / "docs/requirements.md").read_text(), re.M))
+    entries = re.findall(r"^- (AC-F\d+-\d+)", (ROOT / "docs/requirements.md").read_text(), re.M)
+    require(entries and len(entries) == len(set(entries)), "要件書の AC が空または重複")
+    return set(entries)
 
 
 def overlap(a, b):
@@ -50,8 +52,12 @@ def validate(rows, expected, refs, closed=()):
                 and r["files"] and r["scope"].strip() and r["title"].strip(), "Issue 書式不正")
         require(set(r["refs"]) <= set(refs) and (not r["ui"] or r["refs"]), "参照不足")
         for path in r["files"]:
+            # Next.js の動的ルートは実在するディレクトリ名としてのみ許す。
+            literal = path.removesuffix("/**")
+            if literal.startswith("frontend/app/") and (ROOT / literal).exists():
+                literal = re.sub(r"/\[([a-zA-Z_][a-zA-Z_0-9]*)\](?=/|$)", r"/\1", literal)
             require(path and path != "." and str(Path(path)) == path and not Path(path).is_absolute() and ".." not in Path(path).parts
-                    and not re.search(r"[?*\[\]\s]", path.removesuffix("/**")), "対象パス不正")
+                    and not re.search(r"[?*\[\]\s]", literal), "対象パス不正")
         require(set(r["depends"]) <= ids.union(closed), "依存先不明")
         graph[r["id"]] = set(r["depends"]) - set(closed)
     try:

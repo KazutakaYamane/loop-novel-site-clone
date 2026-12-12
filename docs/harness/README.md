@@ -2,7 +2,7 @@
 
 このリポジトリでは、人間がコードを読まずに、Claude Code または Codex CLI を繰り返し動かしてアプリを作る。この文書は、そのための道具立て(ハーネス)を人間向けに説明する。エージェントへの指示そのものは `AGENTS.md` にある。
 
-今後の実装は [GitHub Issues を監視する Symphony 型ループ](../loop-v2/run.md) を使う。旧ループと同じ GitHub App、保護 hook、必須 CI、metrics を引き継ぐ。以下は従来のループについて説明する。
+今後の実装は [GitHub Issues を監視する Symphony 型ループ](../loop-v2/run.md) を使う。旧ループと同じ GitHub App、保護 hook、必須 CI、metrics を引き継ぐ。[機能台帳](../loop-v2/inventory.md)で調査と実装計画を分ける。以下は従来のループについて説明する。
 
 ## 何のためのものか
 
