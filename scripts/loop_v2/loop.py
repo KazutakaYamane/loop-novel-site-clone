@@ -17,6 +17,7 @@ import github as hub
 import plan
 import quota
 import symphony
+import setup_access
 from plan import require
 from quota import Stop
 
@@ -351,6 +352,14 @@ def advance(store, job, issue, preferred):
     os.chdir(path)
     require(hub.git("branch", "--show-current") == branch, "作業ブランチ不一致")
     if phase == "setup":
+        require(not hub.git("status", "--porcelain", "--", "docker", "backend/public"),
+                "コンテナ用ファイルの変更を確認してください")
+        restored = setup_access.restore()
+        if restored:
+            setup_access.recover_database(n, restored)
+            job["restored"] = len(restored)
+            store.save(job)
+            print(f"#{n} コンテナ用の読み取り権限を復旧 {len(restored)}件", flush=True)
         subprocess.run(["scripts/worktree-setup.sh"], check=True)
         store.save(job, "implement")
         return

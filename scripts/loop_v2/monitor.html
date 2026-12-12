@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>開発ループ ｜ 小説投稿サイト</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#192941;font:15px/1.6 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:40px 22px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:26px;margin:4px 0}h2{font-size:17px;margin:28px 0 10px}small,footer{font-size:13px;color:#536680}button,.box{border:1px solid #dbe2ee;background:white;border-radius:14px;padding:18px}button{cursor:pointer;color:#154694;font-weight:600;padding:10px 15px}button:disabled{color:#657185}a{color:#1957ab;text-decoration:none}a:hover{text-decoration:underline}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.metric{display:block;font-size:27px;font-variant-numeric:tabular-nums}.row+.row{border-top:1px solid #e6eaf0;padding-top:15px;margin-top:15px}#state{display:inline-block;padding:4px 12px;border-radius:20px;background:#e1e7f2;font-weight:bold}#state.live{background:#cef5e7;color:#065e47}#state.bad,.warning{background:#ffe7dc;color:#922e12}.warning{margin:10px 0;padding:12px;border-radius:8px;overflow-wrap:anywhere}progress{width:100%;accent-color:#2075c4}footer{margin-top:24px}p{margin:10px 0 0}.pill{color:#275a9c;background:#ebf3ff;border-radius:8px;padding:4px 10px}
+@media(min-width:650px){#counts{grid-template-columns:repeat(4,1fr)}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
+</style>
+<main>
+<header><div><small>小説投稿サイト　/　ローカル開発</small><h1>開発ループ</h1></div><button id="notify">ブラウザ通知を許可</button></header>
+<p><span id="state">確認中</span>　<small id="stamp"></small></p>
+<div id="alerts" role="alert"></div>
+<h2>進捗</h2><section id="counts" class="grid"></section>
+<h2>作業一覧</h2><section id="jobs" class="box"></section>
+<h2>モデル利用枠</h2><section id="limits" class="grid"></section>
+<footer>完了は受け入れ条件に対応する完了済みIssueの件数です。調査候補は実装待ち件数に含めません。<br>
+停止・判断待ちは画面とタブ名に表示します。通知はこのページを開いている間に届きます。判断待ちのときはIssueを開き、このチャットで回答してください。<br>
+<a href="https://github.com/KazutakaYamane/loop-novel-site-clone/issues">GitHub Issues</a>　<a href="https://github.com/KazutakaYamane/loop-novel-site-clone/actions">CI 履歴</a></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id), button=el('notify')
+const phases={claim:'予約',setup:'環境構築',implement:'実装',review:'独立レビュー・検証',push:'送信',pr:'PR作成',ci:'CI待ち',integrate:'先行変更の統合',merging:'マージ確認',merged:'マージ済み',reporting:'報告中',escalated:'判断待ち',replan:'再計画',ready:'着手待ち',planned:'計画検証待ち','in-progress':'予約済み'}
+const stamp=t=>t?new Date(t*1000).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'未取得'
+function add(parent,tag,text='',cls=''){
+ const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e
+}
+let seen=new Set()
+function notices(messages){
+ document.title=messages.length?'【要確認 '+messages.length+'件】'+messages[0].slice(0,24):'開発ループ ｜ 小説投稿サイト'
+ el('alerts').replaceChildren()
+ for(const m of messages){
+  add(el('alerts'),'div',m,'warning')
+  if(!seen.has(m)&&window.Notification?.permission==='granted'){
+   try{new Notification('開発ループ',{body:m,tag:m})}catch{}
+  }
+ }
+ seen=new Set(messages)
+}
+function permission(){
+ const p=window.Notification?.permission
+ button.disabled=p!=='default'
+ if(button.disabled)button.textContent=p==='granted'?'通知オン':'画面内通知のみ'
+}
+button.onclick=async()=>{await Notification.requestPermission();permission();seen.clear();refresh()}
+permission()
+function render(d){
+ if(d.loading)return
+ if(!d.rows||Date.now()/1000-d.now>180)throw Error()
+ el('state').className=d.running?'live':d.stopped?'bad':''
+ el('state').textContent=d.running?'稼働中':d.stopped?'停止中':'待機・終了'
+ el('stamp').textContent='ローカル '+stamp(d.now)+'　GitHub '+stamp(d.fetched)+' JST'
+ notices(d.alerts)
+ for(const id of ['counts','jobs','limits'])el(id).replaceChildren()
+ const active=d.rows.filter(r=>r.phase!=='merged')
+ const ongoing=active.filter(r=>r.phase&&!['escalated','replan','new'].includes(r.phase))
+ for(const [name,n] of [['完了',d.done],[d.running?'処理中':'中断中',ongoing.length],['未完了合計',active.length],['調査候補',d.backlog]]){
+  const b=add(el('counts'),'div','','box');add(b,'small',name);add(b,'strong',n??'—','metric')
+ }
+ if(!active.length)el('jobs').textContent=d.offline?'取得できません':'未完了の作業はありません'
+ for(const r of active){
+  const row=add(el('jobs'),'div','','row'), info=add(row,'div')
+  const link=add(info,'a','#'+r.id+'　'+r.title)
+  link.href='https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+r.id
+  add(info,'div');add(info,'small',r.tags.join(' · ')+'　CI試行 '+(r.attempts??0)+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
+  const phase=r.phase||r.tags[0]?.slice(5)
+  add(row,'span',phases[phase]||phase,'pill')
+ }
+ for(const [name,limit] of [['Codex',90],['Claude',80]]){
+  const b=add(el('limits'),'div','','box');add(b,'strong',name+'　上限 '+limit+'%')
+  const usage=d.windows[name]
+  for(const [i,label] of ['5時間','週間'].entries()){
+   const value=usage[i]
+   if(!value||value[1]*1000<=Date.now()){add(b,'p',label+'　未確認');continue}
+   const [used,reset]=value
+   add(b,'p',label+'　'+used+'%')
+   const bar=add(b,'progress');bar.max=100;bar.value=used
+   if(used>=limit)bar.style.accentColor='#be3b12'
+   add(b,'small','リセット '+stamp(reset)+' JST')
+  }
+ }
+}
+async function refresh(){
+ try{render(await (await fetch('/status',{cache:'no-store'})).json())}
+ catch{el('state').textContent='監視情報なし';el('state').className='bad';notices(['監視サービスに接続できないか、情報が古くなっています'])}
+}
+refresh();setInterval(refresh,10000)
+</script>
+</html>
