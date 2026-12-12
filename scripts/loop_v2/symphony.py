@@ -15,6 +15,7 @@ import github as hub
 import plan
 import quota
 import research
+import recovery
 from plan import require
 from quota import Stop
 
@@ -114,6 +115,13 @@ def candidates(store, items, config, running, readonly=False):
             continue
         job = store.get(n)
         phase = job["phase"]
+        if job.get("active_model") and n not in running and not job.get("isolated") and not readonly:
+            job.update(isolated=True, recovery="中断したモデルの状態を確認してください")
+            store.save(job)
+        if job.get("isolated") or (job.get("active_model") and n not in running):
+            blocked[n] = job.get("recovery", "中断したモデルの状態を確認してください")
+            occupied.append(job.get("issue", dict(id=n, files=[])))
+            continue
         if phase == "merged":
             continue
         if phase == "merging" and n in closed and n not in running:
@@ -145,7 +153,14 @@ def candidates(store, items, config, running, readonly=False):
             if phase == "new" and "loop:ready" in tags:
                 require(not ("loop:in-progress" in tags), "他の制御器が予約済み")
             if phase == "escalated" and not readonly:
-                job.update(answers=decisions(job), seconds=0, usd=0, errors=[], mismatches=0, last_mismatch_tree=None)
+                answers = decisions(job)
+                ci = (job.get("reason", "").startswith("必須チェック未確認") and job.get("head")
+                      and job.get("reviewed") == job.get("published") == job["head"])
+                if job.get("mismatches", 0) >= 3 and not job.get("comparisons"):
+                    recovery.switch(job, "比較の再開")
+                job.update(answers=answers, resume_ci=ci, errors=[], mismatches=0, stalled=0, last_mismatch_tree=None)
+                if job["seconds"] >= 1800 or job["usd"] >= 30:
+                    job.update(seconds=0, usd=0)
                 store.save(job, "claim")
             if phase == "replan" and not readonly:
                 require(row != job["issue"], "再計画内容が未変更")
@@ -158,6 +173,22 @@ def candidates(store, items, config, running, readonly=False):
                 occupied.append(job["issue"])
     queue.sort(key=lambda pair: (pair[0]["phase"] == "new", priority(items[pair[1]["id"]], config)))
     return queue, occupied, blocked
+
+
+def read_issues():
+    failures = 0
+    while True:
+        try:
+            return hub.issues()
+        except subprocess.SubprocessError:
+            failures += 1
+            reconnect(failures)
+
+
+def reconnect(failures):
+    delay = min(300, 2 ** min(failures, 9))
+    print(f"GitHub 再接続待ち {delay}秒", flush=True)
+    time.sleep(delay)
 
 
 class Tracker:
@@ -194,6 +225,13 @@ def child(store_class, database, row, preferred, advance):
         raise SystemExit(130)
     except (Stop, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
         print(f"#{n} 停止", exc if isinstance(exc, Stop) else type(exc).__name__, flush=True)
+        if isinstance(exc, quota.CodexUnavailable):
+            raise SystemExit(90)
+        saved = store.get(n)
+        saved["worker_error"] = str(exc)[:250] if isinstance(exc, Stop) else type(exc).__name__
+        if isinstance(exc, subprocess.CalledProcessError) and isinstance(exc.cmd, (tuple, list)):
+            saved["worker_error"] += f" {os.path.basename(str(exc.cmd[0]))} exit={exc.returncode}"
+        store.save(saved)
         raise SystemExit(1)
     finally:
         store.db.close()
@@ -207,6 +245,30 @@ def cancel(process):
             process.terminate()
     process.join(timeout=10)
     require(not process.is_alive(), "ワーカーの停止を確認できません")
+
+
+def retry_worker(store, n, phase, code):
+    job = store.get(n)
+    require(code != 90, "Codex 利用枠またはモデルを確認してください")
+    count = job.get("interruptions", 0) + 1
+    reason = job.get("worker_error", f"終了コード {code}")
+    job.update(interruptions=count)
+    if job.get("active_model") or count >= 3 or job["phase"] == "merging":
+        job.update(isolated=True, recovery=f"{phase} 中断・隔離中 {reason}")
+    else:
+        delay = 30 * 2 ** (count - 1)
+        job.update(retry_at=time.time() + delay, recovery=f"{phase} 自動復旧待ち {count}/2 {reason}")
+    store.save(job)
+
+
+def release(store, n):
+    job = store.get(n)
+    require(job.get("isolated") and not job.get("active_model"), "隔離状態とプロセスを確認してください")
+    require(job["phase"] not in ("escalated", "replan"), "判断待ちは解除できません")
+    for key in ("retry_at", "isolated", "worker_error", "recovery"):
+        job.pop(key, None)
+    job["interruptions"] = 1
+    store.save(job)
 
 
 def dispatch(store, state, preferred, action, advance):
@@ -230,12 +292,26 @@ def dispatch(store, state, preferred, action, advance):
                     continue
                 process.join()
                 del running[n]
-                require(process.exitcode == 0, f"#{n} の処理を中断。状態を保持しました")
+                if process.exitcode:
+                    retry_worker(store, n, phase, process.exitcode)
+                    require(not once, f"#{n} の処理を中断。状態を保持しました")
+                    last_poll = 0
+                    continue
+                saved = store.get(n)
+                if saved.get("interruptions"):
+                    for key in ("worker_error", "interruptions", "retry_at", "isolated"):
+                        saved.pop(key, None)
+                    if "自動復旧待ち" in saved.get("recovery", ""):
+                        saved.pop("recovery")
+                    store.save(saved)
                 if once:
                     return
                 if phase == "ci" and store.get(n)["phase"] == "ci":
                     delayed[n] = now + config["poll_seconds"]
-                tracker.items[n] = hub.issue(n)
+                try:
+                    tracker.items[n] = hub.issue(n)
+                except subprocess.SubprocessError:
+                    last_poll = 0
                 if store.get(n)["phase"] == "merged":
                     last_poll = 0
             if not last_poll or now - last_poll >= config["poll_seconds"]:
@@ -247,9 +323,9 @@ def dispatch(store, state, preferred, action, advance):
                     failures = 0
                 except subprocess.SubprocessError:
                     failures += 1
-                    if failures >= 3:
-                        raise Stop("GitHub のキュー照会に3回失敗")
-                    time.sleep(2 ** failures)
+                    if once or action == "queue":
+                        raise
+                    reconnect(failures)
                     continue
                 last_poll = now
                 for n, (process, row, _) in list(running.items()):
@@ -277,6 +353,10 @@ def dispatch(store, state, preferred, action, advance):
                 n, phase = row["id"], job["phase"]
                 if once and running:
                     break
+                if job.get("retry_at", 0) > time.time():
+                    delayed[n] = now + max(1, job["retry_at"] - time.time())
+                    occupied.append(row)
+                    continue
                 if delayed.get(n, 0) > now:
                     continue
                 if phase in CI:

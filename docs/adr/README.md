@@ -53,3 +53,4 @@
 | [0045](0045-local-monitor.md) | 制御器と別プロセスで進捗を監視する | 採用 |
 | [0046](0046-research-queue.md) | 調査候補から実装 Issue を発行する | 採用 |
 | [0047](0047-claude-quota-monitor.md) | Claude の利用枠判定を制御器と監視画面で共有する | 採用 |
+| [0048](0048-loop-recovery.md) | 画面差分の進捗と Issue 単位の復旧を管理する | 採用 |

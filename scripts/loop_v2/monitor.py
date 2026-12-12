@@ -71,7 +71,7 @@ def local(state):
             history = {}
             for run in j.get("runs", []):
                 history[run["run"]] = {k: run.get(k) for k in ("model", "reasoning_effort", "reason")}
-            if running and j.get("active_model"):
+            if running and j.get("active_model") and not j.get("isolated"):
                 run = j["active_model"]
                 history[run["run"]] = dict(model=run["model"], reasoning_effort=run["reasoning_effort"],
                                             reason=run["reason"], active=True)
@@ -79,7 +79,10 @@ def local(state):
                 models[abs(n)] = history
             if n <= 0:
                 continue
-            jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0))
+            jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0),
+                           recovery=j.get("recovery"), isolated=j.get("isolated", False),
+                           mismatches=j.get("mismatches", 0), stalled=j.get("stalled", 0),
+                           last_comparison=(j.get("comparisons") or [None])[-1])
         research = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='research'").fetchone():
             for n, status, reason in db.execute("SELECT id,status,reason FROM research"):
@@ -121,7 +124,9 @@ def snapshot(state, log, remote):
     for n, row in rows.items():
         row["models"] = models.get(n, {})
         phase = row.get("phase")
-        if row.get("research") == "decision":
+        if row.get("isolated"):
+            alerts.append(f"#{n} {row['recovery']}")
+        elif row.get("research") == "decision":
             alerts.append(f"#{n} 要件の判断待ち。調査結果を確認してください")
         elif row.get("research") == "investigating":
             pending = True

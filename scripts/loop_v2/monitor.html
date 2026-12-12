@@ -65,6 +65,7 @@ function render(d){
  el('state').textContent=d.running?'稼働中':d.stopped?'停止中':'待機・終了'
  el('stamp').textContent='ローカル '+stamp(d.now)+'　GitHub '+stamp(d.fetched)+' JST'
  notices(d.alerts)
+ const expanded=new Set([...el('jobs').querySelectorAll('details[open]')].map(node=>node.dataset.issue))
  for(const id of ['counts','jobs','limits'])el(id).replaceChildren()
  last=d
  const rows=[...d.rows].sort((a,b)=>group(a)-group(b)||a.id-b.id)
@@ -86,6 +87,17 @@ function render(d){
   link.href='https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+r.id
   if(r.reason)add(info,'p',r.reason)
   if(r.attempts!==undefined)add(info,'small','　CI試行 '+r.attempts+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
+  if(r.recovery)add(info,'p',r.recovery)
+  if(r.mismatches)add(info,'small','修正要求 '+r.mismatches+'回　連続停滞 '+r.stalled+'回')
+  if(r.last_comparison){
+   const d=add(info,'details')
+   d.dataset.issue=String(r.id)
+   d.open=expanded.has(d.dataset.issue)
+   add(d,'summary','直近の比較結果')
+   for(const [key,value] of Object.entries(r.last_comparison.errors))add(d,'div',key+'　誤差 '+value+(r.last_comparison.stage===2?'px':''))
+   for(const text of r.last_comparison.report)add(d,'p',text)
+   for(const [key,text] of Object.entries(r.last_comparison.details))add(d,'p',key+'　'+text)
+  }
   const roles={implement:'実装',review:'レビュー',compare:'最終比較',critic:'独立批評',plan:'計画・調査'}
   for(const [role,m] of Object.entries(r.models||{})){
    const label=(roles[role]||role)+(m.active?'（実行中）':'（直近）')

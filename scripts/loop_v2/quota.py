@@ -22,6 +22,10 @@ class Stop(RuntimeError):
     pass
 
 
+class CodexUnavailable(Stop):
+    pass
+
+
 def percentage(value):
     if type(value) not in (int, float) or not 0 <= value <= 100:
         raise Stop("利用率が不正")
@@ -173,7 +177,7 @@ def selection_reason(role, preferred, status):
 
 def select(role, preferred, codex, claude):
     if percentage(codex) >= 90:
-        raise Stop("Codex 90% 到達。ループ停止")
+        raise CodexUnavailable("Codex 90% 到達。ループ停止")
     if claude and (role != "implement" or preferred == "claude"):
         return OPUS, "medium" if role == "implement" else "high"
     return ASTRA, "low" if role == "implement" else "high"
@@ -196,6 +200,13 @@ def rpc(server, request_id, method, params):
 
 
 def probe(effort="low"):
+    try:
+        return _probe(effort)
+    except (Stop, OSError, ValueError) as error:
+        raise CodexUnavailable(str(error)) from error
+
+
+def _probe(effort):
     try:
         result = subprocess.run([sys.executable, "-B", __file__, effort], capture_output=True,
                                 text=True, timeout=20)
