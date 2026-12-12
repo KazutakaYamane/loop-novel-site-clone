@@ -55,3 +55,4 @@
 | [0047](0047-claude-quota-monitor.md) | Claude の利用枠判定を制御器と監視画面で共有する | 採用 |
 | [0048](0048-loop-recovery.md) | 画面差分の進捗と Issue 単位の復旧を管理する | 採用 |
 | [0049](0049-technical-retries.md) | 技術的な再試行とオーナー判断を分離する | 採用 |
+| [0050](0050-edit-and-unpublish-episodes.md) | 公開後の話の編集と取り下げ | 採用 |
