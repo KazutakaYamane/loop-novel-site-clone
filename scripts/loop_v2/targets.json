@@ -1,0 +1,64 @@
+{
+  "layout-header": {
+    "role=banner": {"height":[50,79],"y":0,"position":"fixed","background":"#ffffff"},
+    "role=banner >> img": {"width":[130,83],"height":[25,16]}
+  },
+  "layout-footer": {
+    "role=contentinfo": {"background":"#f7f6f5"},
+    "role=contentinfo >> small": {"font":[12.6,11.5],"color":"#666666"}
+  },
+  "login": {
+    "main > div": {"width":[360,412],"x":[460,0]},
+    "main p": {"font":14,"line":25.2,"color":"#222222"},
+    "main img": {"width":231,"height":49}
+  },
+  "new-arrivals": {
+    "[data-testid=new-arrivals]": {"width":[825,412]},
+    "[data-testid=new-arrival-work] h3 a": {"font":[18.9,13],"line":[24.57,19.5],"weight":700,"color":"#222222"},
+    "[data-testid=new-arrival-author]": {"font":[18.9,13],"color":"#555555"}
+  },
+  "new-arrivals-pager": {
+    "nav[aria-label=ページ送り]": {"height":[53,49]},
+    "nav[aria-label=ページ送り] a": {"font":[17.5,15],"color":"#0081c2","weight":700}
+  },
+  "public-work": {
+    "main h1": {"font":[35,18],"line":[45.5,23.4],"weight":700,"color":"#222222"},
+    "[data-testid=work-author]": {"font":14,"line":21},
+    "nav[aria-labelledby=contents-heading]": {"width":[420,412]},
+    "nav[aria-labelledby=contents-heading] a": {"font":14,"line":16.8,"color":"#222222"}
+  },
+  "public-work-detail": {
+    "section[aria-labelledby=details-heading] dl": {"width":[325,380]},
+    "section[aria-labelledby=details-heading] dt": {"font":14,"line":16.8},
+    "section[aria-labelledby=details-heading] dd": {"font":14,"line":16.8}
+  },
+  "reading-preview": {
+    "article h1": {"font":[28,30.8],"line":[28,30.8],"weight":700,"color":"#222222"},
+    "[data-testid=episode-body]": {"contentWidth":[665,372],"contentX":[307.5,20],"font":[17.5,16],"line":[31.5,28.8],"color":"#222222"}
+  },
+  "missing-page": {
+    "main h1": {"font":[24,16],"line":[31,20],"weight":700,"color":"#222222"},
+    "main p": {"font":14,"line":21}
+  },
+  "workspace-works": {
+    "[data-testid=my-works] a[href='/my/works/new']": {"font":12,"background":["#4baae0","#dddddd"]},
+    "[data-testid=my-works] li a": {"font":[14,13],"weight":700}
+  },
+  "workspace-episodes": {
+    "#episodes-heading": {"font":[20,15],"weight":700,"color":"#222222"},
+    "[data-testid=episode-list] a[href$='/episodes/new']": {"font":12,"background":"#4baae0"},
+    "[data-testid=episode-list] li a": {"font":[14,13],"color":"#222222"}
+  },
+  "episode-editor": {
+    "label=エピソードタイトル": {"font":[24.5,16.25],"line":[31.85,21.125]},
+    "label=本文": {"font":[17.5,16],"line":[31.5,28.8]}
+  },
+  "work-settings": {
+    "#genre-heading": {"font":[16.8,13],"weight":700},
+    "label=紹介文": {"width":[682,380],"height":160,"font":16}
+  },
+  "session-notice": {
+    "#restart-demo-heading": {"font":[16.38,15.21],"line":[24.57,22.82],"weight":700},
+    "section[aria-labelledby=restart-demo-heading] p": {"font":[14,13],"line":[21,19.5]}
+  }
+}

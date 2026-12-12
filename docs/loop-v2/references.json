@@ -1,0 +1,365 @@
+{
+  "root": "docs/kakuyomu-reference",
+  "images": [
+    {
+      "screen": "episode-editor",
+      "device": "pc",
+      "file": "episode-editor-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "54260233ad937cd61e51d55cf1c81aa30e14938b96763776b4bb66af05f38fa5",
+      "notes": "episodes.md"
+    },
+    {
+      "screen": "episode-editor",
+      "device": "sp",
+      "file": "episode-editor-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        2202
+      ],
+      "sha256": "090594c3cb9a471bca3e1c7765dc55b8d776def0c0aa591f038170248af40c68",
+      "notes": "episodes.md"
+    },
+    {
+      "screen": "layout-footer",
+      "device": "pc",
+      "file": "layout-footer-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        451
+      ],
+      "sha256": "430928a685fb7a3372b97ae4d7090e32e800496c019a0be85e6c63a1ed95af54",
+      "notes": "layout.md"
+    },
+    {
+      "screen": "layout-footer",
+      "device": "sp",
+      "file": "layout-footer-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        202
+      ],
+      "sha256": "d3c750830dde5c37c3add9f03f8fd95a4153beafd6b43642c2a16c6f76877b5a",
+      "notes": "layout.md"
+    },
+    {
+      "screen": "layout-header",
+      "device": "pc",
+      "file": "layout-header-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        50
+      ],
+      "sha256": "cbf8350ea34f7bb9687c85678b2ccc8cf29c0a658f3b3698684bdb0bb99980ac",
+      "notes": "layout.md"
+    },
+    {
+      "screen": "layout-header",
+      "device": "sp",
+      "file": "layout-header-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        207
+      ],
+      "sha256": "a57e0ab183bbcc0da7bc8b9f58fc7e485440b8a60bd6c338a98bc939ae8cef25",
+      "notes": "layout.md"
+    },
+    {
+      "screen": "login",
+      "device": "pc",
+      "file": "login-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "61d00640452c165e2d1fa88443b8aa66d2bcadda4a19f2713787cfe51ccb6c9e",
+      "notes": "login.md"
+    },
+    {
+      "screen": "login",
+      "device": "sp",
+      "file": "login-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        2202
+      ],
+      "sha256": "07ef32d6ccf7917211a598a919b5dfdbab2777e3b23ae208c8fe7c779348e050",
+      "notes": "login.md"
+    },
+    {
+      "screen": "missing-page",
+      "device": "pc",
+      "file": "missing-page-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        736,
+        323
+      ],
+      "sha256": "30431dc47e5dc754207cdd83fae21d13734b165b7d3744aa97562cdf02ab11c7",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "missing-page",
+      "device": "sp",
+      "file": "missing-page-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        380,
+        289
+      ],
+      "sha256": "8a60fb55d6e8e13f9a6aa1c3ac33393b2e5b3973b5dd87d4157903cddbeed7d9",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "new-arrivals-pager",
+      "device": "pc",
+      "file": "new-arrivals-pager-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        826,
+        55
+      ],
+      "sha256": "48fbb756f90dc33e462a0c99511280510f047c5119dc410ec7674d0b717eeb2f",
+      "notes": "new-arrivals.md"
+    },
+    {
+      "screen": "new-arrivals-pager",
+      "device": "sp",
+      "file": "new-arrivals-pager-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        51
+      ],
+      "sha256": "295ce2a1cd66aac965db2be01ef59b7b55a2393fd29dad992b61afe1b3085594",
+      "notes": "new-arrivals.md"
+    },
+    {
+      "screen": "new-arrivals",
+      "device": "pc",
+      "file": "new-arrivals-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "6107204fc68016b2d546be2d7f1706b348fa03aaba863884d01e76f85a517764",
+      "notes": "new-arrivals.md"
+    },
+    {
+      "screen": "new-arrivals",
+      "device": "sp",
+      "file": "new-arrivals-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        915
+      ],
+      "sha256": "664039692388740ec9405c49e529a247b5344020875e3cd3536471c1c73e630f",
+      "notes": "new-arrivals.md"
+    },
+    {
+      "screen": "notation-help",
+      "device": "pc",
+      "file": "notation-help-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        696,
+        1745
+      ],
+      "sha256": "6551726bfcaac70f7a0e153ded4eacf56b391bc66931952c12d8ceff74084b75",
+      "notes": "notation.md"
+    },
+    {
+      "screen": "notation-help",
+      "device": "sp",
+      "file": "notation-help-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        1722
+      ],
+      "sha256": "e48d2acf406cbc7429d6f837890752df9215f422777f477b34d43ede02b04a0f",
+      "notes": "notation.md"
+    },
+    {
+      "screen": "public-work-detail",
+      "device": "pc",
+      "file": "public-work-detail-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        325,
+        192
+      ],
+      "sha256": "6c12e4dd78e01d1c09394527876b64b9280f83f017a56b175703c7608011d159",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "public-work-detail",
+      "device": "sp",
+      "file": "public-work-detail-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        380,
+        191
+      ],
+      "sha256": "e0a59aa4148f609e2b68922dc9156982b6bf38c14be3c5f6f599308f32d73130",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "public-work",
+      "device": "pc",
+      "file": "public-work-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "929732db9f7ecff43206368bcbe84e4299be20ab6f0e95b3f5faa15370d2e25d",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "public-work",
+      "device": "sp",
+      "file": "public-work-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        915
+      ],
+      "sha256": "17f1237ee34045c57cde90b5c465bf1b81dabf56fbe79bad631bc907fc1e5f49",
+      "notes": "public-work.md"
+    },
+    {
+      "screen": "reading-preview",
+      "device": "pc",
+      "file": "reading-preview-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "be966f10e6537725539ad745068766de3332265fe0cd1a8cb5c7f9d2529304e6",
+      "notes": "reading-preview.md"
+    },
+    {
+      "screen": "reading-preview",
+      "device": "sp",
+      "file": "reading-preview-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        915
+      ],
+      "sha256": "19ed6f7a659d0a2070ae7ca3f59b0294a02e9d58b5c5b64843b103779d54ba59",
+      "notes": "reading-preview.md"
+    },
+    {
+      "screen": "session-notice",
+      "device": "pc",
+      "file": "session-notice-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "abba38b49846a5ccfbac4525e3992ec746df75f4d17d8ea1b60fe7a1663cb4b0",
+      "notes": "session-notice.md"
+    },
+    {
+      "screen": "session-notice",
+      "device": "sp",
+      "file": "session-notice-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        412,
+        915
+      ],
+      "sha256": "ecb668ebccd48c67a79bf1027f618090f6c1b464ee4bfd3fc222b68f08826c39",
+      "notes": "session-notice.md"
+    },
+    {
+      "screen": "work-settings",
+      "device": "pc",
+      "file": "work-settings-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        1170
+      ],
+      "sha256": "879fee73e458b10f79262e397afd02e3bb5005beb0da8101642a533a996bb074",
+      "notes": "works.md"
+    },
+    {
+      "screen": "work-settings",
+      "device": "sp",
+      "file": "work-settings-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        4760
+      ],
+      "sha256": "b6ddd7a3e11d08f5eee16792fd66571099931dc2ac5520c3a6c71f8148c4111b",
+      "notes": "works.md"
+    },
+    {
+      "screen": "workspace-episodes",
+      "device": "pc",
+      "file": "workspace-episodes-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "024a49fc7bd11a154fc7c7bee79a21e7c1c1fd7990dd0a766d23259b5772c1f6",
+      "notes": "episodes.md"
+    },
+    {
+      "screen": "workspace-episodes",
+      "device": "sp",
+      "file": "workspace-episodes-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        2412
+      ],
+      "sha256": "e3ff34f1970ff39700d02466b9a92357122a39680d3a42f7bf80609ccc70761c",
+      "notes": "episodes.md"
+    },
+    {
+      "screen": "workspace-works",
+      "device": "pc",
+      "file": "workspace-works-pc.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1280,
+        800
+      ],
+      "sha256": "dbbcb6df453d030e68d152cd043763b09f6e14f0e22589559eb138a5ac58a1c5",
+      "notes": "works.md"
+    },
+    {
+      "screen": "workspace-works",
+      "device": "sp",
+      "file": "workspace-works-sp.png",
+      "captured": "2026-11-27",
+      "pixels": [
+        1082,
+        1200
+      ],
+      "sha256": "ea6aa647b1f9b6cf4624839419717675783b040a7d5c6d830272f5d161240abf",
+      "notes": "works.md"
+    }
+  ]
+}

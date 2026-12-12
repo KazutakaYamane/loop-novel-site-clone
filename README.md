@@ -155,3 +155,7 @@ python3 .github/scripts/guard.py --base origin/main
 | バックエンドのテスト(Pest) | `backend/tests/{Arch,Unit,Feature}` | `->group('AC-F9-2')` |
 
 PR の本文の `AC:` 行に ID を書くと、CI の ac-coverage がそれぞれにタグ付きのテストがあるかを確かめる。
+
+## 本家の画面とローカルを比較する
+
+セットアップ済みの専用 worktree で `python3 -B scripts/loop_v2/loop.py audit` を実行する。ローカルにデモユーザーを作成し、既存の採取資料と両幅の画面を比較する。差分があると終了コードは 1 になる。[新ループの操作手順](docs/loop-v2/run.md)と[確認済みの差分](docs/loop-v2/gaps.md)を参照。
