@@ -11,6 +11,7 @@ import sys
 import time
 
 import agents
+import context
 import fidelity
 import github as hub
 import plan
@@ -23,7 +24,10 @@ ROOT = agents.ROOT
 STATE = quota.STATE / hashlib.sha256(str(ROOT).encode()).hexdigest()[:16]
 RULES = """AGENTS.md、docs/requirements.md、ADR、該当する配下の規則に従う。
 対象は正式 AC のみ。課金・運営管理・本人のメール設定等は除外。投稿の自由入力は保存可能。
-docs/kakuyomu-reference/features.md、各画面の採取メモと画像、docs/loop-v2/README.md を参照。
+UI は docs/kakuyomu-reference/features.md の該当箇所と採取メモ・画像を参照。
+調査は対象 AC と guide の関連先から始める。候補は網羅的ではない。必要な規則、呼出元、差分の確認は省かない。
+テスト・lint・ビルドは Red から毎回 "${LOOP_DIR}/check-output.sh" コマンド 引数 の形で実行する。
+出力不足時は保存ログの該当箇所を検索する。ファイルと差分は対象別に、長い出力は行範囲で分けて読む。
 本家へ接続しない。機能とデザインを同じ Issue で再現する。実装前に操作、遷移、状態、
 配置、文字組、余白、PC・スマホ差を照合し、正式要件で除外された点も明記する。
 参照不足や ADR 衝突は escalated。画面変更は ui=true と対象画面の refs が必須。
@@ -80,6 +84,9 @@ class Store:
 
 
 def invoke(store, job, role, prompt, preferred="codex", images=()):
+    if role in ("implement", "review", "compare"):
+        guide = context.guide(job["issue"], job["base"])
+        prompt += "\n" + json.dumps({"guide": guide}, ensure_ascii=False, separators=(",", ":"))
     return agents.run(role, symphony.workflow()[1] + "\n" + RULES + prompt, preferred, job, lambda: store.save(job), images)
 
 
@@ -219,14 +226,18 @@ def halt(store, job, report, kind="escalated"):
 
 def failure(job, jobs):
     fingerprint = []
+    diagnostics = []
     for item in jobs:
         job_id = int(item["detailsUrl"].rstrip("/").split("/")[-1])
         log = hub.gh("run", "view", "--job", str(job_id), "--log-failed")
+        diagnostics.append(dict(name=item["name"], url=item["detailsUrl"],
+                                excerpt=context.excerpt(log, min(1200, 4800 // len(jobs)))))
         lines = [re.sub(r"\d{4}-\d\d-\d\dT[0-9:.]+Z|[0-9a-f]{40}", "", line)
                  for line in log.splitlines() if re.search(r"error|failed|failure", line, re.I)]
         fingerprint.append((item["name"], lines[:8]))
     digest = hashlib.sha256(json.dumps(sorted(fingerprint)).encode()).hexdigest()
     job["errors"].append(digest)
+    job["diagnostics"] = diagnostics
     job["links"] = [j["detailsUrl"] for j in jobs]
     if len(job["errors"]) >= 3 and len(set(job["errors"][-3:])) == 1:
         return "同一 CI エラー3回"
@@ -255,7 +266,11 @@ def review_candidate(store, job, issue, head):
     if issue["ui"]:
         measured = fidelity.measure(issue["refs"], directory)
     if not measured["differences"]:
-        measured["differences"].extend(fidelity.check_features(issue, directory))
+        failures = fidelity.check_features(issue, directory)
+        if failures:
+            log = (directory / "playwright.log").read_text(errors="replace")
+            job["local_error"] = context.excerpt(log)
+            measured["differences"].extend(failures)
     differences = measured["differences"]
     if not differences:
         require(hub.git("rev-parse", "HEAD") == head and not hub.git("status", "--porcelain"),
@@ -361,11 +376,16 @@ def advance(store, job, issue, preferred):
             review_candidate(store, job, issue, head)
             return
         prompt = WORK
+        repair = context.repair(job)
+        if repair:
+            prompt += "CI 修正。failed の抜粋と changed_lines の変更行から原因を特定し、不足時だけ元ログを確認。\n"
         targets = {screen: fidelity.TARGETS[screen] for screen in issue["refs"]} if issue["ui"] else {}
         prompt += "添付参照は targets の順に各 PC、スマホ。数値配列も同じ順。\n"
         prompt += json.dumps(dict(targets=targets), ensure_ascii=False) + "\n"
-        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), failed_checks=job.get("links", []),
-                                  previous=job.get("result"), differences=job.get("differences", [])), ensure_ascii=False)
+        prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair,
+                                  local_error=job.get("local_error", ""),
+                                  previous=context.clip((job.get("result") or {}).get("report", ""), 700),
+                                  differences=job.get("differences", [])), ensure_ascii=False, separators=(",", ":"))
         images = [fidelity.SOURCES / f"{screen}-{device}.png"
                   for screen in targets for device in fidelity.DEVICES]
         result = invoke(store, job, phase, prompt, preferred, images)
@@ -378,6 +398,8 @@ def advance(store, job, issue, preferred):
         require(after != job["base"], "変更コミットなし")
         require(status == "ready", "実装未完了")
         hub.description(issue, result, "")
+        job["diagnostics"] = []
+        job.pop("local_error", None)
         job.update(result=result, head=after, rounds=0)
         job.pop("comparison", None)
         store.save(job, "review")

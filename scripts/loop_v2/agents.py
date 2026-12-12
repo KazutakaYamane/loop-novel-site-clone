@@ -32,6 +32,7 @@ def command(model, effort, readonly):
                 "-c", "sandbox_workspace_write.writable_roots=" + json.dumps(roots),
                 "-c", "sandbox_workspace_write.network_access=true",
                 "-c", "shell_environment_policy.ignore_default_excludes=true",
+                "-c", "tool_output_token_limit=2000",
                 "exec", "--json", "--model", model, "--sandbox",
                 "read-only" if readonly else "workspace-write", "-"]
     hook = shlex.join([sys.executable, "-I", str(POLICY / "guard-hook.py")])
@@ -89,7 +90,9 @@ def run(role, prompt, preferred, budget, persist, images=()):
     turns = 0
     messages = queue.Queue()
     with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          text=True, start_new_session=True) as p:
+                          text=True, start_new_session=True,
+                          env={**os.environ, "LOOP_DIR": str(POLICY),
+                               **({} if codex else {"BASH_MAX_OUTPUT_LENGTH": "6000"})}) as p:
         try:
             threading.Thread(target=pump, args=(p.stdout, messages), daemon=True).start()
             p.stdin.write(prompt)
