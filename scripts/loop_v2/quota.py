@@ -1,4 +1,5 @@
 """モデル選択と利用枠の監視。会話や認証情報は記録しない。"""
+import datetime
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,9 @@ ASTRA = "gpt-6.3-astra"
 OPUS = "claude-opus-5-5"
 STATE = Path.home() / ".local/state/novel-loop-v2"
 CLAUDE = STATE / "claude.json"
+CLAUDE_VALID_SECONDS = 300
+# 実行中の照会が一時的に失敗しても、期限切れまでに再試行できるよう早めに更新する。
+CLAUDE_REFRESH_SECONDS = 120
 
 
 class Stop(RuntimeError):
@@ -56,6 +60,10 @@ def record_claude(data):
                    for k, w in (info.get("unifiedWindows") or {}).items()}
         if "utilization" in info:
             windows["current"] = [percentage(info["utilization"] * 100), info["resetsAt"]]
+    return store_claude(windows)
+
+
+def store_claude(windows):
     used = peak(windows.values())
     CLAUDE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile("w", dir=CLAUDE.parent, delete=False) as f:
@@ -64,15 +72,59 @@ def record_claude(data):
     return used
 
 
-def claude_available():
+def claude_windows(limits):
+    windows = {}
+    for key in ("five_hour", "seven_day", "seven_day_opus"):
+        window = limits.get(key)
+        if not window:
+            continue
+        used, reset = window["utilization"], window["resets_at"]
+        if reset is not None:
+            reset = datetime.datetime.fromisoformat(reset).timestamp()
+        elif used == 0:
+            # 枠は最初の利用で始まるため、未使用の間はリセット時刻がない。
+            reset = time.time() + CLAUDE_VALID_SECONDS
+        windows[key] = [used, reset]
+    return windows
+
+
+def refresh_claude():
+    """モデルを呼ばずに Claude CLI へ使用率を照会し、キャッシュを更新する。"""
+    request = dict(type="control_request", request_id="usage", request=dict(subtype="get_usage"))
+    result = subprocess.run(
+        ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+         "--no-session-persistence", "--setting-sources", "", "--strict-mcp-config"],
+        input=json.dumps(request) + "\n", capture_output=True, text=True, timeout=20)
+    for line in result.stdout.splitlines():
+        event = json.loads(line)
+        if event.get("type") == "control_response" and event["response"]["request_id"] == "usage":
+            store_claude(claude_windows(event["response"]["response"]["rate_limits"]))
+            return
+    raise Stop("Claude 応答なし")
+
+
+def cached_claude():
+    """直近の使用率の (経過秒数, 利用可否)。読めなければ None。"""
     try:
         data = json.loads(CLAUDE.read_text())
         windows = data["windows"]
         keys = {key.lower().replace("_", "") for key in windows}
-        return (0 <= time.time() - data["time"] < 300
-                and {"fivehour", "sevenday"} <= keys and peak(windows.values()) < 80)
+        age = time.time() - data["time"]
+        return age, (0 <= age < CLAUDE_VALID_SECONDS
+                     and {"fivehour", "sevenday"} <= keys and peak(windows.values()) < 80)
     except (Stop, OSError, ValueError, TypeError, KeyError, AttributeError):
-        return False
+        return None
+
+
+def claude_available():
+    cached = cached_claude()
+    if cached is None or not 0 <= cached[0] < CLAUDE_REFRESH_SECONDS:
+        try:
+            refresh_claude()
+        except (Stop, OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError) as error:
+            print("Claude の使用率を照会できません", type(error).__name__, file=sys.stderr, flush=True)
+        cached = cached_claude()
+    return cached is not None and cached[1]
 
 
 def select(role, preferred, codex, claude):
