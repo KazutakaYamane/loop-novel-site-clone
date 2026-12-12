@@ -35,23 +35,32 @@ main:has(> .form) > nav a:last-child {
   }
 
   main:has(> .form) > .form {
+    position: relative;
     flex: 0 0 100%;
     min-width: 0;
   }
 
-  .group:has(> fieldset) {
-    padding-bottom: 29px;
+  fieldset.groupBody {
+    padding: 47px 0 29px;
   }
 
-  .group > fieldset .choices {
-    padding-top: 20px;
+  fieldset.groupBody .choiceLabel {
+    line-height: 16px;
   }
 
   .settingsTitle {
     width: fit-content;
     margin: -58px 0 14px auto;
-    border-bottom: 1px solid var(--color-border);
     line-height: 39px;
+    padding-bottom: 1px;
+  }
+
+  .settingsTitle::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    margin-top: 43px;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .row > :is(label, legend) {
@@ -407,7 +416,8 @@ main:has(> .form) > nav a:last-child {
 
   .group:has(> fieldset) {
     padding-top: 54px;
-    gap: 31px;
+    /* 参照画面の作品種類の領域を案内文の前に確保する */
+    gap: 131px;
   }
 
   .groupTitle {
@@ -445,8 +455,6 @@ main:has(> .form) > nav a:last-child {
 
   fieldset.groupBody .choices {
     max-width: 350px;
-    min-height: 287px;
-    align-content: space-between;
   }
 
   fieldset.groupBody .choiceLabel {

@@ -104,3 +104,22 @@ test("小説設定の見出しをPCで編集の右に置き、スマホで保存
   expect(box?.x).toBeGreaterThan(edit.right);
   expect(box?.y).toBeLessThan(edit.bottom);
 });
+
+test("小説設定のジャンルは両幅で行間を8pxに保つ", { tag: "@AC-F10-2" }, async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+  await expect(page.getByTestId("current-user")).toBeVisible();
+  await page.goto("/my/works/new");
+  await page.getByLabel("小説タイトル").fill("星の駅");
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("link", { name: "小説の設定を編集" }).click();
+  const genres = page.getByRole("group", { name: "ジャンル", exact: true });
+  await expect(genres).toBeVisible();
+  for (const width of [1280, 412]) {
+    await page.setViewportSize({ width, height: 900 });
+    const rows = await genres.locator("label").evaluateAll((labels) =>
+      [...new Set(labels.map((label) => Math.round(label.getBoundingClientRect().top + window.scrollY)))],
+    );
+    expect.soft(rows).toEqual(width === 1280 ? [290, 332] : [559, 598, 637, 676, 715]);
+  }
+});
