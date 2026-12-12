@@ -18,10 +18,15 @@ for (const { viewport, width } of [
     await edit.click();
     const introduction = page.getByLabel("紹介文");
     await expect(introduction).toHaveValue("初稿");
-    expect((await introduction.boundingBox())?.width).toBe(width);
+    expect(await introduction.boundingBox()).toMatchObject({ x: viewport === 1280 ? 564 : 16, width, height: 160 });
+    const save = page.getByRole("button", { name: "変更を保存" });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    if (viewport === 412) {
+      await expect(page.locator('label[for="work-introduction"]')).toHaveCSS("border-bottom-width", "1px");
+    }
     const revised = "月に一度だけ開く駅。\n終電を待つ二人の物語。";
     await introduction.fill(revised);
-    await page.getByRole("button", { name: "変更を保存" }).click();
+    await save.click();
     await edit.click();
     await expect(introduction).toHaveValue(revised);
   });

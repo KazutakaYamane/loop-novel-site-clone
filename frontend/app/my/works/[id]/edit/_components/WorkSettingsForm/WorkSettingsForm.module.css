@@ -1,4 +1,30 @@
 /* 値は docs/kakuyomu-reference/works.md の「小説の設定」から採った */
+@media (min-width: 768px) {
+  main:has(> .form) {
+    max-width: 1080px;
+    margin-right: max(0px, (100% - 1280px) / 2);
+    padding-inline: 34px;
+  }
+
+  .actions {
+    width: 330px;
+  }
+}
+
+.actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--color-surface);
+}
+
+.form :is(input, textarea, fieldset) {
+  scroll-margin-bottom: 72px;
+}
+
+.actions button {
+  line-height: 19px;
+}
+
 .hidden {
   position: absolute;
   width: 1px;
@@ -112,7 +138,7 @@
 
 .row {
   display: grid;
-  grid-template-columns: 165px minmax(0, 682px);
+  grid-template-columns: 165px minmax(0, 1fr);
   padding: 0 0 24px;
   border: 0;
 }
@@ -168,6 +194,15 @@
 }
 
 @media (max-width: 767px) {
+  .form .actions {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+
+  .actions button {
+    line-height: 26px;
+  }
+
   .head {
     flex-direction: column;
     gap: 16px;
@@ -225,8 +260,21 @@
     gap: 12px;
   }
 
+  .row + .row {
+    padding-top: 12px;
+    border-top: 0;
+  }
+
+  .row > label,
   .row > legend {
-    width: 100%;
+    margin-inline: -16px;
+    padding: 0 16px 10px;
+    border-bottom: 1px solid var(--color-border);
+    font-size: 12px;
+  }
+
+  .row > legend {
+    width: calc(100% + 32px);
   }
 
   .choiceLabel {

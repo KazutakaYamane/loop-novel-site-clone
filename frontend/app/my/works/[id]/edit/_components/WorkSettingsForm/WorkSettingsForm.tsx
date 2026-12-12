@@ -63,7 +63,7 @@ export function WorkSettingsForm({ work, genres }: Props) {
   const tagErrors = tagMessages(errors);
 
   return (
-    <form className={formStyles.form} aria-label="小説の設定" onSubmit={handleSubmit} noValidate>
+    <form className={`${formStyles.form} ${styles.form}`} aria-label="小説の設定" onSubmit={handleSubmit} noValidate>
       <div className={styles.head}>
         <fieldset className={styles.status}>
           <legend className={styles.hidden}>連載状態</legend>
@@ -214,7 +214,7 @@ export function WorkSettingsForm({ work, genres }: Props) {
       </section>
 
       <FormError messages={errors.form} />
-      <div className={formStyles.actions}>
+      <div className={`${formStyles.actions} ${styles.actions}`}>
         <button className={formStyles.save} type="submit" disabled={saving}>
           変更を保存
         </button>
