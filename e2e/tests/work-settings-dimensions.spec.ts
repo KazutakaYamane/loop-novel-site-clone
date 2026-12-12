@@ -28,9 +28,14 @@ for (const { viewport, width } of [
     expect(await save.boundingBox()).toMatchObject(
       viewport === 1280 ? { width: 100, height: 33 } : { width: 95, height: 40 },
     );
-    if (viewport === 412) {
-      const barBottom = await save.evaluate((button) => button.parentElement!.getBoundingClientRect().bottom);
-      expect(barBottom).toBeLessThanOrEqual(catchTop);
+    if (viewport === 1280) {
+      expect([Math.round(catchTop), Math.round(top)]).toEqual([461, 595]);
+    } else {
+      const saveBottom = await save.evaluate((button) => button.getBoundingClientRect().bottom);
+      const labelBottom = await page
+        .locator('label[for="work-catchphrase"]')
+        .evaluate((label) => label.getBoundingClientRect().bottom);
+      expect([Math.round(labelBottom - saveBottom), Math.round(catchTop - saveBottom)]).toEqual([52, 92]);
       await expect(page.locator('label[for="work-introduction"]')).toHaveCSS("border-bottom-width", "1px");
     }
     const revised = "月に一度だけ開く駅。\n終電を待つ二人の物語。";

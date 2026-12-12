@@ -1,19 +1,60 @@
 /* 値は docs/kakuyomu-reference/works.md の「小説の設定」から採った */
 @media (min-width: 768px) {
   main:has(> .form) {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: 8px;
     max-width: 1080px;
     margin-right: max(0px, (100% - 1280px) / 2);
-    padding-inline: 34px;
+    padding: 0 34px 24px;
+  }
+
+  main:has(> .form) > :is(nav, h1) {
+    margin-bottom: 29px;
+    font-size: 24px;
+    line-height: 29px;
+  }
+
+  /* 長いタイトルでも「編集」を同じ行に残し、入力欄の縦位置を変えない */
+  main:has(> .form) > nav {
+    flex-wrap: nowrap;
+    max-width: calc(100% - 56px);
+    white-space: nowrap;
+  }
+
+  main:has(> .form) > nav a:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  main:has(> .form) > .form {
+    flex: 0 0 100%;
+    min-width: 0;
   }
 
   .group:has(> fieldset) {
-    padding-block: 54px 18px;
+    padding-bottom: 9px;
+  }
+
+  /* 要件に無い「種類」の選択肢の行を空け、ジャンルの位置を参照に合わせる */
+  .group > fieldset {
+    padding-top: 47px;
+  }
+
+  .row > :is(label, legend) {
+    margin-top: -3px;
   }
 
   .actions {
     position: sticky;
     bottom: 0;
     width: 330px;
+    padding-bottom: 22px;
+  }
+
+  .actions button {
+    font-size: 15.4px;
   }
 }
 
@@ -125,7 +166,7 @@
 .group {
   display: grid;
   grid-template-columns: 165px minmax(0, 1fr);
-  padding-top: 24px;
+  padding-top: 30px;
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -137,19 +178,19 @@
 
 .groupBody {
   min-width: 0;
-  padding-bottom: 24px;
+  padding: 7px 0 24px;
   border: 0;
 }
 
 .row {
   display: grid;
   grid-template-columns: 165px minmax(0, 1fr);
-  padding: 0 0 24px;
+  padding: 0 0 21px;
   border: 0;
 }
 
 .row + .row {
-  padding-top: 14px;
+  padding-top: 17px;
   border-top: 1px solid var(--color-border);
 }
 
@@ -258,6 +299,12 @@
   .group {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
+    margin-inline: -16px;
+    padding: 5px 16px 0;
+  }
+
+  .groupBody {
+    padding-top: 0;
   }
 
   .group:has(> fieldset) {
@@ -266,6 +313,7 @@
   }
 
   .groupTitle {
+    margin-inline: -16px;
     padding-bottom: 12px;
     border-bottom: 1px solid var(--color-border);
     font-size: 13px;
@@ -273,9 +321,20 @@
     text-align: center;
   }
 
+  /* 参照では保存操作に隠れる見出しなので、読み上げ用にだけ残す */
+  .infoTitle {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .row {
     grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
+    gap: 11px;
+    padding-bottom: 25px;
   }
 
   .row + .row {

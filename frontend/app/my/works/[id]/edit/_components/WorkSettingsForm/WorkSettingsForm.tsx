@@ -126,7 +126,7 @@ export function WorkSettingsForm({ work, genres }: Props) {
       </section>
 
       <section className={styles.group} aria-labelledby="info-heading">
-        <h2 id="info-heading" className={styles.groupTitle}>
+        <h2 id="info-heading" className={`${styles.groupTitle} ${styles.infoTitle}`}>
           小説情報
         </h2>
         <div className={styles.groupBody}>
