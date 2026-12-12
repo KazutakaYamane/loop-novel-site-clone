@@ -159,8 +159,9 @@ def candidates(store, items, config, running, readonly=False):
             if phase == "escalated" and not readonly:
                 answers = decisions(job)
                 job.pop("replans", None)
-                ci = (job.get("reason", "").startswith("必須チェック未確認") and job.get("head")
-                      and job.get("reviewed") == job.get("published") == job["head"])
+                # 公開済みのコミットを実装に戻すと、直す差分がないときに「変更差分が同じ」で再び止まる。
+                ci = bool((job["attempts"] < 8 or job.get("reason", "").startswith("必須チェック未確認"))
+                          and job.get("head") and job.get("reviewed") == job.get("published") == job["head"])
                 if job.get("mismatches", 0) >= 3 and not job.get("comparisons"):
                     recovery.switch(job, "比較の再開")
                 job.update(answers=answers, resume_ci=ci, errors=[], mismatches=0, stalled=0, last_mismatch_tree=None)
