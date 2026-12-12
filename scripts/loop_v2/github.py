@@ -73,7 +73,7 @@ def relabel(number, old, new):
 
 def pr(branch):
     rows = json.loads(gh("pr", "list", "--head", branch, "--base", "main", "--state", "all",
-                         "--json", "number,state,headRefOid,body,statusCheckRollup,mergeStateStatus,isCrossRepository"))
+                         "--json", "number,state,headRefOid,baseRefOid,body,statusCheckRollup,mergeStateStatus,isCrossRepository"))
     require(len(rows) <= 1 and not any(r["isCrossRepository"] for r in rows), "PR を一意に特定できません")
     return rows[0] if rows else None
 

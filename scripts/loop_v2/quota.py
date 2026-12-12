@@ -88,27 +88,15 @@ def eligible(models, effort):
                for e in m["supportedReasoningEfforts"]) for m in models)
 
 
-def rpc(method, params):
-    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as p:
-        try:
-            for n, (name, args) in enumerate([
-                ("initialize", {"clientInfo": {"name": "novel-loop", "version": "2"}}),
-                (method, params)
-            ]):
-                print(json.dumps(dict(id=n, method=name, params=args)), file=p.stdin, flush=True)
-                for line in p.stdout:
-                    reply = json.loads(line)
-                    if reply.get("id") == n:
-                        if "result" not in reply:
-                            raise Stop(name + " を取得できません")
-                        if n:
-                            return reply["result"]
-                        break
-                else:
-                    raise Stop("Codex 応答なし")
-        finally:
-            p.terminate()
+def rpc(server, request_id, method, params):
+    print(json.dumps(dict(id=request_id, method=method, params=params)), file=server.stdin, flush=True)
+    for line in server.stdout:
+        reply = json.loads(line)
+        if reply.get("id") == request_id:
+            if "result" not in reply:
+                raise Stop(method + " を取得できません")
+            return reply["result"]
+    raise Stop("Codex 応答なし")
 
 
 def probe(effort="low"):
@@ -123,15 +111,24 @@ def probe(effort="low"):
 
 
 def check(effort):
-    cursor = None
-    while True:
-        page = rpc("model/list", {"cursor": cursor})
-        if eligible(page["data"], effort):
-            break
-        cursor = page.get("nextCursor")
-        if not cursor:
-            raise Stop(f"{ASTRA} {effort} を利用できません。代替モデルなし")
-    return codex_usage(rpc("account/rateLimits/read", {}))
+    # low は常に必須。レビュー時には同じ一覧で high も確認する。
+    required = {"low", effort}
+    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as server:
+        try:
+            rpc(server, 0, "initialize", {"clientInfo": {"name": "novel-loop", "version": "2"}})
+            cursor = None
+            request_id = 1
+            while required:
+                page = rpc(server, request_id, "model/list", {"cursor": cursor})
+                request_id += 1
+                required = {level for level in required if not eligible(page["data"], level)}
+                cursor = page.get("nextCursor")
+                if required and not cursor:
+                    raise Stop(f"{ASTRA} {sorted(required)} を利用できません。代替モデルなし")
+            return codex_usage(rpc(server, request_id, "account/rateLimits/read", {}))
+        finally:
+            server.terminate()
 
 
 if __name__ == "__main__":

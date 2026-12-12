@@ -63,12 +63,12 @@ def terminate(p):
 
 
 def run(role, prompt, preferred, budget, persist, images=()):
-    model, effort = quota.select(role, preferred, quota.probe(), quota.claude_available())
-    codex = model == quota.ASTRA
-    if codex and effort != "low":
-        quota.select(role, preferred, quota.probe(effort), False)
     if budget["seconds"] >= 1800 or budget["usd"] >= 30:
         raise Stop("実行予算上限")
+    available = quota.claude_available()
+    required = "high" if role != "implement" and not available else "low"
+    model, effort = quota.select(role, preferred, quota.probe(required), available)
+    codex = model == quota.ASTRA
     print(role, model, effort, flush=True)
     os.environ.update(LOOP_AGENT="codex" if codex else "claude",
                       LOOP_BUDGET=str(30 - budget["usd"]))

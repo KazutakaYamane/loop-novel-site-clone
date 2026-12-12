@@ -43,3 +43,4 @@
 | [0035](0035-episode-page-cache.md) | 話ページの公開 API の応答を Next.js にキャッシュし、Laravel が確定後に捨てさせる | 採用 |
 | [0036](0036-reference-check-before-push.md) | 新ループでは本家との比較を push 前に行う | 採用 |
 | [0037](0037-github-symphony-dispatch.md) | GitHub Issues をキューとする Symphony 型の割り当て | 採用 |
+| [0038](0038-combined-independent-review.md) | 独立レビューでコードと本家の再現度を併せて確認する | 採用 |

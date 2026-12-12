@@ -1,5 +1,6 @@
 """参照とローカルの計測を、同一コミットの機能レビューに結び付ける。"""
 import base64
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -46,11 +47,22 @@ def validate(row):
 
 
 def signature():
-    refs = references()
-    require(TARGETS.keys() <= set(refs), "画像台帳と計測対象が不一致")
     paths = [CATALOG, HERE / "targets.json", HERE / "measure.cjs", HERE / "fidelity.py",
              ROOT / "docs/requirements.md", *sorted(SOURCES.glob("*.md")),
-             *sorted((SOURCES / "2026-12-12").glob("*.png"))]
+             *sorted(SOURCES.rglob("*.png"))]
+    stamps = []
+    for path in paths:
+        info = path.stat()
+        stamps.append((path, info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns))
+    return _signature(tuple(stamps))
+
+
+@lru_cache(maxsize=1)
+def _signature(stamps):
+    # 監視プロセスと fork した子で共有し、参照が変更されたら台帳を再照合する。
+    refs = references()
+    require(TARGETS.keys() <= set(refs), "画像台帳と計測対象が不一致")
+    paths = [p for p, *_ in stamps if p.suffix != ".png" or p.parent == SOURCES / "2026-12-12"]
     return hashlib.sha256(b"".join(hashlib.sha256(p.read_bytes()).digest() for p in paths)).hexdigest()
 
 
@@ -121,8 +133,10 @@ def check_features(issue, directory):
     return []
 
 
-def review_prompt(issue, head, images):
-    return """読み取り専用の独立した本家比較担当。コードや基準画像を変更しない。
+def review_prompt(issue, head, images, base, decisions, tests):
+    pairs = {key: {k: pair[k] for k in ("reference", "local")} for key, pair in images.items()}
+    return """該当する画面計測とブラウザ試験は制御器が実施済み。ブラウザ試験のない AC は理由と代替試験の妥当性を確認。同じ検査を再実行せず、
+試験の内容、数値化されていない画面差分、操作の意味を確認する。
 docs/kakuyomu-reference/features.md、採取メモ、正式要件、Issue、差分、AC タグ付き試験を読む。
 全 AC で本家の操作・遷移・状態・拒否時の挙動と実装の対応を確認する。UI は全画像ペアを
 実際に確認する。添付順は images の各キーにつき参照、ローカルの順。配置、余白、部品、文字組、折返し、操作導線を別々に比較。マスクは空白の仕様にしない。
@@ -131,7 +145,8 @@ docs/kakuyomu-reference/features.md、採取メモ、正式要件、Issue、差�
 差異を見落としたまま clean にしない。clean の場合は全 AC を features、全画像キーを visuals に
 それぞれ具体的根拠付きで記載する。画像がない場合の visuals は空オブジェクト。
 {"status":"clean","features":{"AC-F1-1":"操作・実装箇所・試験根拠"},"visuals":{"login-pc":"比較内容"},"report":"まとめと差分"}
-""" + json.dumps(dict(issue=issue, head=head, images=images), ensure_ascii=False)
+""" + json.dumps(dict(issue=issue, base=base, head=head, decisions=decisions, tests=tests,
+                      images=pairs), ensure_ascii=False, separators=(",", ":"))
 
 
 def certify(job, issue, result, images, head, source):
