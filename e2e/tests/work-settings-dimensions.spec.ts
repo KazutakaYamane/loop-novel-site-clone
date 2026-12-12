@@ -75,3 +75,32 @@ test("スマホの小説設定では長いタイトルでも保存帯の下に�
   );
   expect(positions).toEqual([95, 373, 1076]);
 });
+
+test("小説設定の見出しをPCで編集の右に置き、スマホで保存帯の下にキャッチコピーの案内を表示する", { tag: "@AC-F10-2" }, async ({ page }) => {
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto("/");
+  await page.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+  await expect(page.getByTestId("current-user")).toBeVisible();
+  await page.goto("/my/works/new");
+  await page.getByLabel("小説タイトル").fill("月の駅");
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("link", { name: "小説の設定を編集" }).click();
+  const label = page.locator('label[for="work-catchphrase"]');
+  await expect(label).toBeVisible();
+  const save = page.getByRole("button", { name: "変更を保存" });
+  const saveBottom = await save.evaluate((button) => button.getBoundingClientRect().bottom);
+  expect.soft(saveBottom).toBeLessThanOrEqual(await label.evaluate((node) => node.getBoundingClientRect().top));
+  for (const item of [label, page.getByText(/読者の関心/)]) {
+    expect.soft(await item.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return node.contains(document.elementFromPoint(box.left + 8, box.top + box.height / 2));
+    })).toBe(true);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const settings = page.getByText("基本設定とオプション");
+  await expect(settings).toBeVisible();
+  const edit = await page.getByRole("heading", { name: "編集", exact: true }).evaluate((node) => node.getBoundingClientRect().toJSON());
+  const box = await settings.boundingBox();
+  expect(box?.x).toBeGreaterThan(edit.right);
+  expect(box?.y).toBeLessThan(edit.bottom);
+});

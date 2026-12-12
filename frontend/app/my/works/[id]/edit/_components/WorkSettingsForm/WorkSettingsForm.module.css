@@ -31,7 +31,7 @@ main:has(> .form) > nav a:last-child {
 
   /* 長いタイトルでも「編集」を同じ行に残し、入力欄の縦位置を変えない */
   main:has(> .form) > nav {
-    max-width: calc(100% - 56px);
+    max-width: calc(100% - 212px);
   }
 
   main:has(> .form) > .form {
@@ -40,12 +40,18 @@ main:has(> .form) > nav a:last-child {
   }
 
   .group:has(> fieldset) {
-    padding-bottom: 9px;
+    padding-bottom: 29px;
   }
 
-  /* 要件に無い「種類」の選択肢の行を空け、ジャンルの位置を参照に合わせる */
-  .group > fieldset {
-    padding-top: 47px;
+  .group > fieldset .choices {
+    padding-top: 20px;
+  }
+
+  .settingsTitle {
+    width: fit-content;
+    margin: -58px 0 14px auto;
+    border-bottom: 1px solid var(--color-border);
+    line-height: 39px;
   }
 
   .row > :is(label, legend) {
@@ -62,7 +68,14 @@ main:has(> .form) > nav a:last-child {
 }
 
 .settingsTitle {
-  display: none;
+  font-weight: 700;
+}
+
+.settingsTitle::after {
+  content: "";
+  display: block;
+  width: 10em;
+  border-bottom: 4px solid currentColor;
 }
 
 .actions {
@@ -288,30 +301,42 @@ main:has(> .form) > nav a:last-child {
   }
 
   .form {
+    --action-offset: clamp(0px, 100svh - 836px, 79px);
     width: 100%;
     min-width: 0;
   }
 
   .settingsTitle {
-    display: block;
     margin: 0 -16px 15px;
     padding-inline: 16px;
     border-bottom: 1px solid var(--color-border);
     font-size: 13px;
-    font-weight: 700;
     line-height: 36px;
   }
 
-  .settingsTitle::after {
-    content: "";
-    display: block;
-    width: 10em;
-    border-bottom: 4px solid currentColor;
+  .form :is(input, textarea, fieldset) {
+    scroll-margin-bottom: calc(76px + var(--action-offset));
   }
 
   .form .actions {
     margin-inline: -16px;
     padding: 16px 16px 19px;
+    /* 縦長の画面では保存帯の下に次の項目を見せ、そこへのタップも通す */
+    border-bottom: var(--action-offset) solid transparent;
+    background-clip: padding-box;
+    pointer-events: none;
+  }
+
+  .actions::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: auto;
+  }
+
+  .actions > * {
+    pointer-events: auto;
   }
 
   .actions button {
@@ -382,8 +407,7 @@ main:has(> .form) > nav a:last-child {
 
   .group:has(> fieldset) {
     padding-top: 54px;
-    /* 参照の種類選択欄を除いても、保存帯の直前にジャンル一覧を収める */
-    gap: 131px;
+    gap: 31px;
   }
 
   .groupTitle {
@@ -421,6 +445,8 @@ main:has(> .form) > nav a:last-child {
 
   fieldset.groupBody .choices {
     max-width: 350px;
+    min-height: 287px;
+    align-content: space-between;
   }
 
   fieldset.groupBody .choiceLabel {
