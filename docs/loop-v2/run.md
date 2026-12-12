@@ -18,11 +18,7 @@
 
 使用枠の判定、予約、CI 照合、マージは Python が担当する。Codex の model/list に gpt-6.3-astra low がない場合と利用枠を取得できない場合は停止する。account/rateLimits/read が返す Codex の primary と secondary の最大値で判定し、90%以上で全体を停止する。次回の起動時も再照会する。
 
-Claude は Claude Code の statusLine から使用率を受け取る。既存の設定を書き換えずに利用する場合はリポジトリのルートで次のように対話 CLI を起動できる。
-
-```bash
-claude --settings "$(python3 -c 'import json,os,shlex; print(json.dumps({"statusLine":{"type":"command","command":shlex.join(["python3","-B",os.path.abspath("scripts/loop_v2/quota.py"),"statusline"])}}))')"
-```
+Claude の使用率は、起動時と実行中の判定のたびに確認し、最後の取得から2分を過ぎていれば制御器が Claude CLI に `get_usage` を送って取得する。モデルは呼ばないので使用枠を消費しない。対話 CLI を開いておく必要はない。照会に失敗すると実行ログに「Claude の使用率を照会できません」と出る。
 
 同じアカウントの5時間枠・週間枠の両方が直近5分以内に取得でき、全枠80%未満のときだけ Claude を選ぶ。Claude Code の実行中は rate_limit_event も監視する。アカウントを切り替えるときは新しい使用率が反映されるまで起動しない。キャッシュは ~/.local/state/novel-loop-v2/claude.json。入力本文や認証情報はキャッシュしない。
 
@@ -116,7 +112,7 @@ python3 -B scripts/loop_v2/monitor.py --root "$HOME/repo/loop-novel-site-clone" 
 
 [監視画面](http://127.0.0.1:17651/) は同じマシンからだけ開ける。別ポートは --port で指定する。GitHub を読む gh の認証と Codex CLI を利用する。モデル推論、GitHub への書き込み、承認操作は行わない。
 
-- ローカルの実行ロックと SQLite を約10秒間隔で確認する。ロックは計画やキューの照会でも一時的に取得される。GitHub と Codex 利用枠の更新は約90秒間隔。Claude は statusLine または実行中のイベントで得た5分以内の値だけを表示する。情報が古い場合は未確認となる。
+- ローカルの実行ロックと SQLite を約10秒間隔で確認する。ロックは計画やキューの照会でも一時的に取得される。GitHub と Codex 利用枠の更新は約90秒間隔。Claude は制御器が取得した5分以内の値だけを表示し、監視画面からは照会しない。情報が古い場合は未確認となる。
 - 完了は AC 欄のある完了済み Issue 数。実装キューと調査候補は別に集計する。停止時には最後の処理段階とログから判別できた理由を表示する。まずログ、対象 Issue、利用率を確認し、原因を取り除いてから run を再開する。
 - 停止、判断待ち、再計画は画面とタブ名に表示する。ブラウザの許可があればページを開いている間は通知も送る。通知を許可しない環境でも監視プロセスの標準出力に新規の警告を残す。判断待ちは Issue のコメントを読んでオーナーが回答する。自動承認しない。
 - setup の冒頭で docker と backend/public の変更がないことを確認し、Git 追跡済みのコンテナ用ファイルとその配下のディレクトリに限り、別 UID に必要な読み取り・通過権限を補う。シンボリックリンクと複数のハードリンクは拒否する。DB 初期化の権限を修復したとき、同じ作業ディレクトリの再起動中の DB で該当エラーを確認した場合だけ一度再起動する。ボリュームや .env は削除しない。テストの再試行、未知の障害の自動再開は行わない。
