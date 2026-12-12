@@ -79,6 +79,8 @@ def run(role, prompt, preferred, budget, persist, images=()):
             for path in images:
                 args[-1:-1] = ["--image", str(path)]
         else:
+            if role == "implement":
+                prompt += "\nRead で次の参照画像を順に確認する。\n" + "\n".join(map(str, images))
             for parent in sorted({str(Path(path).parent) for path in images}):
                 args.extend(["--add-dir", parent])
     start = time.monotonic()

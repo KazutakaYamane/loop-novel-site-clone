@@ -171,3 +171,19 @@ def verify(job, issue, head):
     result = certificate["result"]
     return "\n".join([f"本家比較 `{head}`", result["report"],
                       *(f"- {k}  {v}" for k, v in {**result["features"], **result["visuals"]}.items())])
+
+
+def implementation_images(issue, job):
+    pairs = {f"{screen}-{device}": SOURCES / f"{screen}-{device}.png"
+             for screen in dict.fromkeys(issue["refs"]) for device in DEVICES} if issue["ui"] else {}
+    if not pairs or not job.get("result"):
+        return pairs
+    # 計測器が特定した画面・幅だけを再送する。自然言語のレビュー指摘は推測しない。
+    if job.get("measurement_keys"):
+        selected = set(job["measurement_keys"])
+        if selected <= pairs.keys():
+            return {k: v for k, v in pairs.items() if k in selected}
+    checks = job.get("diagnostics", [])
+    if checks and all(c["name"] in {"backend", "guard", "ac-coverage"} for c in checks):
+        return {}
+    return pairs

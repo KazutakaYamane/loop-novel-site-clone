@@ -84,6 +84,8 @@ class Store:
 
 
 def invoke(store, job, role, prompt, preferred="codex", images=()):
+    if role in ("plan", "critic"):
+        prompt = "最初に docs/adr/0041-role-instructions.md の Planning 節を読む。\n" + prompt
     if role in ("implement", "review", "compare"):
         guide = context.guide(job["issue"], job["base"])
         prompt += "\n" + json.dumps({"guide": guide}, ensure_ascii=False, separators=(",", ":"))
@@ -116,20 +118,25 @@ def design(store, all_issues):
 scope に AC ごとの本家操作と画面状態、採取メモの根拠、両幅の比較対象を記載。
 UI 変更は mandatory の必須画面と実際に影響する全画面を含める。F5 の記法表示は reading-preview。
 notation-help は記法の資料で、画面比較は本文プレビューを使う。
+同一操作の小変更は1件にまとめる。分割案でも同じPRで検証できる小変更に限り同一の small_group 文字列を付ける。
+認証・認可、データ移行、独立した操作はまとめない。対象外と依存、画面が異なる場合も分ける。
 id は計画内の正整数。depends は計画内 ID。必要な過去の Issue は完了済み。
 """ + json.dumps(dict(ac=sorted(expected), refs=refs, mandatory=fidelity.MANDATORY))
     for _ in range(3):
         draft = invoke(store, job, "plan", prompt)
         require(draft["status"] == "planned", draft.get("report", "計画不能"))
         try:
-            rows = plan.validate(draft["issues"], expected, refs)
+            split = plan.validate(draft["issues"], expected, refs, before_grouping=True)
+            for row in split:
+                fidelity.validate(row)
+            rows = plan.validate(plan.consolidate(split), expected, refs)
             for row in rows:
                 fidelity.validate(row)
         except Stop as error:
             prompt += "\n前回の検証結果 " + str(error)
             continue
         critique = invoke(store, job, "critic", """コード変更なし。要件と計画を独立に照合。
-対象外機能、分割、依存、参照を検査し {"status":"clean または revise","report":"理由"}。
+同じ操作の小変更の過分割、別操作の混在、1 PR の規模、対象外機能、依存、参照を検査し {"status":"clean または revise","report":"理由"}。
 """ + json.dumps(rows, ensure_ascii=False))
         if critique["status"] == "clean":
             job.update(rows=rows, mapping={}, source=source, base=hub.git("rev-parse", "HEAD"))
@@ -265,6 +272,7 @@ def review_candidate(store, job, issue, head):
     measured = dict(images={}, differences=[])
     if issue["ui"]:
         measured = fidelity.measure(issue["refs"], directory)
+    job["measurement_keys"] = sorted({msg.split(" ", 1)[0] for msg in measured["differences"]})
     if not measured["differences"]:
         failures = fidelity.check_features(issue, directory)
         if failures:
@@ -380,15 +388,15 @@ def advance(store, job, issue, preferred):
         if repair:
             prompt += "CI 修正。failed の抜粋と changed_lines の変更行から原因を特定し、不足時だけ元ログを確認。\n"
         targets = {screen: fidelity.TARGETS[screen] for screen in issue["refs"]} if issue["ui"] else {}
-        prompt += "添付参照は targets の順に各 PC、スマホ。数値配列も同じ順。\n"
-        prompt += json.dumps(dict(targets=targets), ensure_ascii=False) + "\n"
+        selected = fidelity.implementation_images(issue, job)
+        if targets:
+            prompt += "数値配列は PC、スマホ順。参照は images 順。必要時は docs/kakuyomu-reference/ の画面名-{pc,sp}.png も確認。\n"
+            prompt += json.dumps(dict(targets=targets, images=list(selected)), ensure_ascii=False) + "\n"
         prompt += json.dumps(dict(issue=issue, decisions=job.get("answers", []), ci=repair,
                                   local_error=job.get("local_error", ""),
                                   previous=context.clip((job.get("result") or {}).get("report", ""), 700),
                                   differences=job.get("differences", [])), ensure_ascii=False, separators=(",", ":"))
-        images = [fidelity.SOURCES / f"{screen}-{device}.png"
-                  for screen in targets for device in fidelity.DEVICES]
-        result = invoke(store, job, phase, prompt, preferred, images)
+        result = invoke(store, job, phase, prompt, preferred, list(selected.values()))
         status = result["status"]
         if status in ("replan", "escalated"):
             halt(store, job, result["report"], status)

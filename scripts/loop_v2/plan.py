@@ -42,7 +42,7 @@ def overlap(a, b):
     return a == b or any(x.endswith("/**") and y.startswith(x[:-2]) for x, y in ((a, b), (b, a)))
 
 
-def validate(rows, expected, refs, closed=()):
+def validate(rows, expected, refs, closed=(), *, before_grouping=False):
     ids = {r["id"] for r in rows}
     require(len(ids) == len(rows) and not ids.intersection(closed), "Issue ID 重複")
     require(Counter(ac for r in rows for ac in r["ac"]) == Counter(expected), "AC 重複、欠落または未承認")
@@ -64,8 +64,11 @@ def validate(rows, expected, refs, closed=()):
         order = list(TopologicalSorter(graph).static_order())
     except CycleError:
         raise Stop("依存循環")
-    ancestors = {}
     by_id = {r["id"]: r for r in rows}
+    if before_grouping:
+        # 同じ編集先の小変更をまとめた後、最終案で全ファイルの競合を検査する。
+        return [by_id[k] for k in order]
+    ancestors = {}
     for key in order:
         deps = graph[key]
         ancestors[key] = deps.union(*(ancestors[k] for k in deps))
@@ -102,3 +105,38 @@ def parse(issue):
                 depends=[int(v.removeprefix("#")) for v in items("Depends on")],
                 files=items("Likely files"), scope=sections["Scope"].strip(),
                 exclude=sections["Out of scope"].strip(), refs=notes["refs"], ui=notes["ui"])
+
+
+def consolidate(rows):
+    """同じ操作として明示された小さな未発行案をまとめる。"""
+    groups = {}
+    output = []
+    aliases = {}
+    for draft in rows:
+        row = draft.copy()
+        group = row.pop("small_group", None)
+        require(isinstance(row.get("exclude"), str) and row["exclude"].strip(), "対象外を明記してください")
+        deps = {aliases.get(n, n) for n in row["depends"]}
+        row["depends"] = sorted(deps)
+        key = None
+        if (isinstance(group, str) and group.strip() and len(row["ac"]) <= 2
+                and 0 < len(row["files"]) <= 6
+                and not any("/migrations/" in f or f.endswith("/**") for f in row["files"])):
+            features = {ac.rsplit("-", 1)[0] for ac in row["ac"]}
+            if len(features) == 1:
+                key = (group.strip(), features.pop(), row["ui"], frozenset(row["refs"]), row["exclude"])
+        previous = groups.get(key)
+        if previous and (deps - {previous["id"]} == set(previous["depends"])
+                         and len(previous["ac"]) + len(row["ac"]) <= 6
+                         and len(set(previous["files"] + row["files"])) <= 8
+                         and ((row["ui"] and row["refs"]) or any(overlap(a, b) for a in previous["files"] for b in row["files"]))):
+            aliases[row["id"]] = previous["id"]
+            previous["title"] = "・".join(dict.fromkeys([previous["title"], row["title"]]))
+            previous["ac"] = previous["ac"] + row["ac"]
+            previous["files"] = list(dict.fromkeys(previous["files"] + row["files"]))
+            previous["scope"] += "\n\n" + row["scope"]
+        else:
+            output.append(row)
+            if key:
+                groups[key] = row
+    return output
