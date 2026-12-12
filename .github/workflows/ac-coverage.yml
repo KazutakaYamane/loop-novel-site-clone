@@ -61,14 +61,17 @@ jobs:
           printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
           issue="$(grep -ioE '\b(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' "$RUNNER_TEMP/pr-body.md" | head -n 1 | grep -oE '[0-9]+$' || true)"
           if [ -n "$issue" ]; then
-            gh issue view "$issue" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/issue-body.md"
+            gh api "repos/$GITHUB_REPOSITORY/issues/$issue" > "$RUNNER_TEMP/source.json"
+            jq -r .body "$RUNNER_TEMP/source.json" > "$RUNNER_TEMP/issue-body.md"
             echo "ISSUE_ARGS=--issue-body-file=$RUNNER_TEMP/issue-body.md" >> "$GITHUB_ENV"
           fi
+          cp docs/requirements.md "$RUNNER_TEMP/requirements.md"
+          python3 "$RUNNER_TEMP/ci/supplement.py" "origin/$BASE_REF" "$RUNNER_TEMP/source.json" >> "$RUNNER_TEMP/requirements.md"
       - name: Every acceptance criterion on the AC line has a tagged test
         run: >-
           python3 "$RUNNER_TEMP/ci/ac_coverage.py"
           --pr-body-file "$RUNNER_TEMP/pr-body.md" $ISSUE_ARGS
-          --requirements docs/requirements.md
+          --requirements "$RUNNER_TEMP/requirements.md"
           --playwright-json "$RUNNER_TEMP/playwright.json"
           --vitest-json "$RUNNER_TEMP/vitest.json"
           --pest-groups "$RUNNER_TEMP/pest-groups.txt"

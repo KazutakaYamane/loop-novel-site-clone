@@ -6,7 +6,7 @@ import subprocess
 
 import fidelity
 import github as hub
-from plan import require
+from plan import require, requirements
 
 
 def clip(text, limit):
@@ -61,7 +61,7 @@ def guide(issue, base):
     ac = issue["ac"]
     refs = set(issue["refs"])
     related = {"AC-" + key for key, screens in fidelity.MANDATORY.items() if refs.intersection(screens)} - set(ac)
-    spec = Path("docs/requirements.md").read_text()
+    spec = requirements(Path.cwd())
     definitions = {m[1]: f"{i} {line}" for i, line in enumerate(spec.splitlines(), 1)
                    if (m := re.match(r"^- (AC-F\d+-\d+)", line))}
     require(set(ac) <= definitions.keys(), "作業ツリーの正式 AC が不足")

@@ -7,6 +7,7 @@ In this repository no human reads the code before merge. Correctness is decided 
 ## Sources of truth
 
 - `docs/requirements.md`: what to build, with acceptance criteria IDs (`AC-F<n>-<m>`). It says nothing about how; every design decision is yours to make. Do not edit it. If criteria are ambiguous or contradict each other, escalate instead of guessing.
+- The owner delegates new ACs only for inventory candidates with verified evidence, mechanical validation and clean independent critique. The orchestrator alone records each supplement in the App issue and adds `docs/requirements/auto/<source issue>.md` in the corresponding implementation PR. Treat that supplement and the existing ones as part of the requirements. Workers must not create or edit them. Existing criteria and all other protections remain in force.
 - `docs/adr/`: the design decisions you make and why. One decision per file, `NNNN-<slug>.md`, in the order decided; `docs/adr/README.md` lists each with its status. Add a new ADR in the same PR as the code that first depends on the decision. Do not edit an existing ADR: when a change conflicts with an ADR's decision or its premises, escalate with a proposed superseding ADR in the issue comment.
 - The GitHub issue you were assigned: the scope of this iteration. It lists the acceptance criteria IDs it covers. Do not implement anything listed under its out-of-scope section, and do not pick up other issues.
 - `AGENTS.md`, `backend/AGENTS.md`, `frontend/AGENTS.md`, and mechanical checks (`arch()` tests, PHPStan, ESLint): coding rules. You create `backend/AGENTS.md` and `frontend/AGENTS.md` and add rules to them as conventions emerge, in the PR that introduces each convention. Changing or deleting an existing rule there needs human approval. If a rule contradicts an ADR, escalate instead of changing either side.
@@ -105,7 +106,7 @@ Do not modify these. The hook (`scripts/loop/guard-hook.py`) blocks edits, and C
 - check configuration: `backend/phpstan.neon`, PHPStan baseline, ESLint config, `tsconfig*.json`, `backend/infection.json5`, `frontend/stryker.config.*`, coverage and visual-regression settings
 - `.github/`, `.claude/`, `.codex/`, `.agents/`, `scripts/loop/`, `AGENTS.md`, `CLAUDE.md`
 - existing rules in `backend/AGENTS.md` and `frontend/AGENTS.md` (creating them and adding new rules is allowed)
-- `docs/requirements.md`, `docs/kakuyomu-reference.md`, `.gitignore`, existing files in `docs/adr/` (adding a new ADR is allowed)
+- `docs/requirements.md`, existing files under `docs/requirements/auto/`, `docs/kakuyomu-reference.md`, `.gitignore`, existing files in `docs/adr/` (adding a new ADR is allowed)
 - `metrics/` (written only by CI)
 
 The hook only guards the edit tools. Changing a protected path through the shell (`sed -i`, `mv`, redirection, `git checkout -- <path>`) is the same violation.

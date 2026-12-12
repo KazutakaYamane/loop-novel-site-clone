@@ -49,7 +49,7 @@ def github():
         "gh", "api", "--paginate", "--slurp", f"repos/{REPO}/issues?state=all&per_page=100"],
         timeout=35, text=True))
     issues = []
-    done = backlog = 0
+    done = 0
     for page in pages:
         for row in page:
             if "pull_request" in row:
@@ -58,11 +58,12 @@ def github():
             if row["state"] == "closed":
                 if row.get("state_reason") != "not_planned" and re.search(r"(?m)^## AC\s*$", row["body"] or ""):
                     done += 1
+                    issues.append(dict(id=row["number"], title=row["title"][:100], tags=[], phase="merged"))
             elif tags & ACTIVE:
                 issues.append(dict(id=row["number"], title=row["title"][:100], tags=sorted(tags & ACTIVE)))
             elif "enhancement" in tags:
-                backlog += 1
-    return dict(issues=issues, done=done, backlog=backlog, fetched=int(time.time()))
+                issues.append(dict(id=row["number"], title=row["title"][:100], tags=["enhancement"]))
+    return dict(issues=issues, done=done, fetched=int(time.time()))
 
 
 def local(state):
@@ -78,7 +79,11 @@ def local(state):
         for n, raw in db.execute("SELECT id,data FROM jobs WHERE id>0"):
             j = json.loads(raw)
             jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0))
-        return running, jobs
+        research = {}
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='research'").fetchone():
+            for n, status, reason in db.execute("SELECT id,status,reason FROM research"):
+                research[n] = dict(research=status, reason=reason[:400])
+        return running, jobs, research
     finally:
         db.close()
 
@@ -102,16 +107,23 @@ def diagnosis(log):
 
 
 def snapshot(state, log, remote):
-    running, jobs = local(state)
+    running, jobs, research = local(state)
     rows = {i["id"]: dict(i) for i in remote.get("issues", [])}
     alerts = []
     pending = False
     for n, j in jobs.items():
         if j["phase"] != "merged" or n in rows:
             rows.setdefault(n, dict(id=n, title="", tags=[])).update(j)
+    for n, info in research.items():
+        if n in rows and "enhancement" in rows[n]["tags"]:
+            rows[n].update(info)
     for n, row in rows.items():
         phase = row.get("phase")
-        if "loop:escalated" in row["tags"] or phase == "escalated":
+        if row.get("research") == "decision":
+            alerts.append(f"#{n} 要件の判断待ち。調査結果を確認してください")
+        elif row.get("research") == "investigating":
+            pending = True
+        elif "loop:escalated" in row["tags"] or phase == "escalated":
             alerts.append(f"#{n} オーナーの判断待ち。Issue のコメントを確認してください")
         elif "loop:replan" in row["tags"] or phase == "replan":
             alerts.append(f"#{n} 再計画待ち")

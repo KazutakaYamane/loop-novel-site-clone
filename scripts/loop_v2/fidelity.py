@@ -49,7 +49,7 @@ def validate(row):
 
 def signature():
     paths = [CATALOG, HERE / "targets.json", HERE / "measure.cjs", HERE / "fidelity.py",
-             ROOT / "docs/requirements.md", *sorted(SOURCES.glob("*.md")),
+             ROOT / "docs/requirements.md", *sorted((ROOT / "docs/requirements/auto").glob("*.md")), *sorted(SOURCES.glob("*.md")),
              *sorted(SOURCES.rglob("*.png"))]
     stamps = []
     for path in paths:

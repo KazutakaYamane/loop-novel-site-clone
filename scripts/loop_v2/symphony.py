@@ -14,6 +14,7 @@ import fidelity
 import github as hub
 import plan
 import quota
+import research
 from plan import require
 from quota import Stop
 
@@ -130,7 +131,12 @@ def candidates(store, items, config, running, readonly=False):
             require(item["user"]["login"] in ("KazutakaYamane", os.environ["LOOP_BOT"]), "発行者を確認できません")
             row = plan.parse(item)
             require(acs(item) == row["ac"] and len(set(row["ac"])) == len(row["ac"]), "AC 欄が不正")
-            require(set(row["ac"]) <= available and all(assigned[a] == {n} for a in row["ac"]), "AC 重複・完了済み・未承認")
+            if "supplement" in row:
+                require(research.accepted(store, item), "追補の発行記録が不一致")
+                require(not set(row["ac"]).intersection(a for c in closed for a in acs(items[c])), "追補 AC は完了済み")
+            else:
+                require(set(row["ac"]) <= available, "完了済み・未承認の AC")
+            require(all(assigned[a] == {n} for a in row["ac"]), "AC 重複")
             require(set(row["depends"]) <= closed, "依存待ち")
             plan.validate([row], set(row["ac"]), fidelity.TARGETS, closed)
             fidelity.validate(row)
@@ -204,6 +210,7 @@ def cancel(process):
 
 
 def dispatch(store, state, preferred, action, advance):
+    research.init(store)
     config, _ = workflow()
     revision = version()
     source = fidelity.signature()

@@ -5,16 +5,17 @@
 <title>開発ループ ｜ 小説投稿サイト</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#192941;font:15px/1.6 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:40px 22px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:26px;margin:4px 0}h2{font-size:17px;margin:28px 0 10px}small,footer{font-size:13px;color:#536680}button,.box{border:1px solid #dbe2ee;background:white;border-radius:14px;padding:18px}button{cursor:pointer;color:#154694;font-weight:600;padding:10px 15px}button:disabled{color:#657185}a{color:#1957ab;text-decoration:none}a:hover{text-decoration:underline}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.metric{display:block;font-size:27px;font-variant-numeric:tabular-nums}.row+.row{border-top:1px solid #e6eaf0;padding-top:15px;margin-top:15px}#state{display:inline-block;padding:4px 12px;border-radius:20px;background:#e1e7f2;font-weight:bold}#state.live{background:#cef5e7;color:#065e47}#state.bad,.warning{background:#ffe7dc;color:#922e12}.warning{margin:10px 0;padding:12px;border-radius:8px;overflow-wrap:anywhere}progress{width:100%;accent-color:#2075c4}footer{margin-top:24px}p{margin:10px 0 0}.pill{color:#275a9c;background:#ebf3ff;border-radius:8px;padding:4px 10px}
-@media(min-width:650px){#counts{grid-template-columns:repeat(4,1fr)}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
+@media(min-width:650px){#counts{grid-template-columns:repeat(6,minmax(0,1fr))}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
 </style>
 <main>
 <header><div><small>小説投稿サイト　/　ローカル開発</small><h1>開発ループ</h1></div><button id="notify">ブラウザ通知を許可</button></header>
 <p><span id="state">確認中</span>　<small id="stamp"></small></p>
 <div id="alerts" role="alert"></div>
 <h2>進捗</h2><section id="counts" class="grid"></section>
-<h2>作業一覧</h2><section id="jobs" class="box"></section>
+<p id="ratio"></p><progress id="completion" aria-label="実装Issueの完了率"></progress>
+<header><h2>作業一覧</h2><button id="all">全件表示</button></header><section id="jobs" class="box"></section>
 <h2>モデル利用枠</h2><section id="limits" class="grid"></section>
-<footer>完了は受け入れ条件に対応する完了済みIssueの件数です。調査候補は実装待ち件数に含めません。<br>
+<footer>完了は受け入れ条件に対応する完了済みIssueの件数です。進捗率は調査と要件策定中を除いた正式な実装Issueのみで算出します。<br>
 停止・判断待ちは画面とタブ名に表示します。通知はこのページを開いている間に届きます。判断待ちのときはIssueを開き、このチャットで回答してください。<br>
 <a href="https://github.com/KazutakaYamane/loop-novel-site-clone/issues">GitHub Issues</a>　<a href="https://github.com/KazutakaYamane/loop-novel-site-clone/actions">CI 履歴</a></footer>
 </main>
@@ -44,6 +45,19 @@ function permission(){
 }
 button.onclick=async()=>{await Notification.requestPermission();permission();seen.clear();refresh()}
 permission()
+const groups=['調査待ち','計画中','着手待ち','処理中','承認待ち','完了']
+const researchNames={available:'詳細調査待ち',investigating:'調査中',blocked:'資料待ち',decision:'要件判断待ち',publishing:'発行中',issued:'実装へ移行',waiting:'依存待ち'}
+let filter=null,last
+function group(r){
+ if(r.phase==='merged')return 5
+ if(r.research==='decision'||r.phase==='escalated'||r.tags.includes('loop:escalated'))return 4
+ if(r.tags.includes('enhancement'))return ['investigating','publishing','issued'].includes(r.research)?1:0
+ if(r.phase==='replan'||r.tags.includes('loop:replan')||r.tags.includes('loop:planned'))return 1
+ if(r.tags.includes('loop:ready')&&(!r.phase||r.phase==='new'))return 2
+ return 3
+}
+function select(index){filter=index;if(last)render(last)}
+el('all').onclick=()=>select(null)
 function render(d){
  if(d.loading)return
  if(!d.rows||Date.now()/1000-d.now>180)throw Error()
@@ -52,19 +66,30 @@ function render(d){
  el('stamp').textContent='ローカル '+stamp(d.now)+'　GitHub '+stamp(d.fetched)+' JST'
  notices(d.alerts)
  for(const id of ['counts','jobs','limits'])el(id).replaceChildren()
- const active=d.rows.filter(r=>r.phase!=='merged')
- const ongoing=active.filter(r=>r.phase&&!['escalated','replan','new'].includes(r.phase))
- for(const [name,n] of [['完了',d.done],[d.running?'処理中':'中断中',ongoing.length],['未完了合計',active.length],['調査候補',d.backlog]]){
-  const b=add(el('counts'),'div','','box');add(b,'small',name);add(b,'strong',n??'—','metric')
+ last=d
+ const rows=[...d.rows].sort((a,b)=>group(a)-group(b)||a.id-b.id)
+ for(const [i,name] of groups.entries()){
+  const b=add(el('counts'),'button','','box')
+  b.onclick=()=>select(i);b.setAttribute('aria-pressed',filter===i)
+  if(filter===i)b.style.borderColor='#1957ab'
+  add(b,'small',name);add(b,'strong',rows.filter(r=>group(r)===i).length,'metric')
  }
- if(!active.length)el('jobs').textContent=d.offline?'取得できません':'未完了の作業はありません'
- for(const r of active){
+ const formal=rows.filter(r=>!r.tags.includes('enhancement'))
+ const complete=formal.filter(r=>group(r)===5).length
+ el('ratio').textContent='正式な実装Issue　'+complete+' / '+formal.length+'件 完了'
+ el('completion').max=formal.length||1;el('completion').value=complete
+ const visible=rows.filter(r=>filter===null||group(r)===filter)
+ if(!visible.length)el('jobs').textContent=d.offline?'取得できません':'該当する作業はありません'
+ for(const r of visible){
   const row=add(el('jobs'),'div','','row'), info=add(row,'div')
   const link=add(info,'a','#'+r.id+'　'+r.title)
   link.href='https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+r.id
-  add(info,'div');add(info,'small',r.tags.join(' · ')+'　CI試行 '+(r.attempts??0)+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
+  if(r.reason)add(info,'p',r.reason)
+  if(r.attempts!==undefined)add(info,'small','　CI試行 '+r.attempts+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
   const phase=r.phase||r.tags[0]?.slice(5)
-  add(row,'span',phases[phase]||phase,'pill')
+  const detail=researchNames[r.research]||phases[phase]
+  const label=groups[group(r)]
+  add(row,'span',label+(detail&&detail!==label?' ・ '+detail:''),'pill')
  }
  for(const [name,limit] of [['Codex',90],['Claude',80]]){
   const b=add(el('limits'),'div','','box');add(b,'strong',name+'　上限 '+limit+'%')

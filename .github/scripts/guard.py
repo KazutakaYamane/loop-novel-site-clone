@@ -411,7 +411,7 @@ ANY_CHANGE = [
 # base にあるファイルの変更と削除を認めない(新しいファイルの追加は認める)
 EXISTING = [
     "backend/tests/**", "frontend/**/*.test.*", "frontend/**/*.spec.*", "frontend/**/__tests__/**",
-    "e2e/**", "docs/adr/**",
+    "e2e/**", "docs/adr/**", "docs/requirements/auto/**",
 ]
 # base にあるファイルの行を消してはいけない(末尾などへの追記は認める)
 APPEND_ONLY = ["backend/AGENTS.md", "frontend/AGENTS.md", "docs/adr/README.md"]

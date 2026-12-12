@@ -18,6 +18,7 @@ import plan
 import quota
 import symphony
 import setup_access
+import research
 from plan import require
 from quota import Stop
 
@@ -88,6 +89,8 @@ def invoke(store, job, role, prompt, preferred="codex", images=()):
     if role in ("plan", "critic"):
         prompt = "最初に docs/adr/0041-role-instructions.md の Planning 節を読む。\n" + prompt
     if role in ("implement", "review", "compare"):
+        if "supplement" in job["issue"]:
+            prompt += "\n制御器がコミットした docs/requirements/auto の追補も正式 AC。追補は編集禁止。\n"
         guide = context.guide(job["issue"], job["base"])
         prompt += "\n" + json.dumps({"guide": guide}, ensure_ascii=False, separators=(",", ":"))
     return agents.run(role, symphony.workflow()[1] + "\n" + RULES + prompt, preferred, job, lambda: store.save(job), images)
@@ -127,6 +130,7 @@ id は計画内の正整数。depends は計画内 ID。必要な過去の Issue
         draft = invoke(store, job, "plan", prompt)
         require(draft["status"] == "planned", draft.get("report", "計画不能"))
         try:
+            require(not any("supplement" in r for r in draft["issues"]), "追補は調査フローでのみ作成可能")
             split = plan.validate(draft["issues"], expected, refs, before_grouping=True)
             for row in split:
                 fidelity.validate(row)
@@ -261,6 +265,7 @@ def review_candidate(store, job, issue, head):
         halt(store, job, "連続した試行で変更差分が同じです。\n" + str(job.get("links")))
         return
     source = job["source"]
+    research.verify(issue, job["base"])
     files = hub.git("diff", "--name-only", job["base"] + "...HEAD").splitlines()
     if any(f.startswith(("scripts/loop_v2/", "docs/kakuyomu-reference/", "docs/loop-v2/")) for f in files):
         halt(store, job, "実装差分が比較器または参照資料を変更しています。別途判断が必要です。")
@@ -361,6 +366,7 @@ def advance(store, job, issue, preferred):
             store.save(job)
             print(f"#{n} コンテナ用の読み取り権限を復旧 {len(restored)}件", flush=True)
         subprocess.run(["scripts/worktree-setup.sh"], check=True)
+        research.install(issue)
         store.save(job, "implement")
         return
     head = hub.git("rev-parse", "HEAD")
@@ -423,6 +429,7 @@ def advance(store, job, issue, preferred):
         return
     require(head == job["reviewed"] and not hub.git("status", "--porcelain"), "レビュー後の変更")
     if phase == "push":
+        research.verify(issue, job["base"])
         fidelity.verify(job, issue, head)
         require(job["workflow"] == symphony.version(), "push 前に手順が変更されました")
         current = hub.issue(n)
@@ -509,7 +516,7 @@ def advance(store, job, issue, preferred):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["doctor", "status", "audit", "plan", "issue", "promote", "queue", "watch", "run", "step"])
+    parser.add_argument("action", choices=["doctor", "status", "audit", "plan", "issue", "promote", "queue", "survey", "watch", "run", "step"])
     parser.add_argument("--worker", choices=["codex", "claude", "mixed"], default="codex")
     args = parser.parse_args()
     os.umask(0o077)
@@ -525,7 +532,7 @@ def main():
     STATE.mkdir(parents=True, exist_ok=True)
     store = Store(STATE / "state.sqlite")
     if args.action == "status":
-        for n, in store.db.execute("SELECT id FROM jobs ORDER BY id"):
+        for n, in store.db.execute("SELECT id FROM jobs WHERE id >= 0 ORDER BY id"):
             job = store.get(n)
             print(n, job["phase"], job["attempts"], job.get("head", "-"))
         return
@@ -534,11 +541,14 @@ def main():
         if args.action == "audit":
             require(not audit(), "本家との差分あり")
             return
-        if args.action not in ("queue", "run", "watch", "step"):
+        if args.action not in ("queue", "survey", "run", "watch", "step"):
             quota.select("implement", "codex", quota.probe(), False)
         require(hub.git("branch", "--show-current") == "main" and not hub.git("status", "--porcelain"),
                 "専用のクリーンな main が必要です")
         hub.login(STATE)
+        if args.action == "survey":
+            research.research_next(store, hub.issues())
+            return
         if args.action in ("plan", "issue", "promote"):
             hub.git("fetch", "origin", "main")
             require(hub.git("rev-parse", "HEAD") == hub.git("rev-parse", "origin/main"), "main を同期してください")
@@ -552,6 +562,24 @@ def main():
                 promote(store, issues)
             else:
                 publish_plan(store, issues)
+        elif args.action in ("run", "watch"):
+            research.research_next(store, hub.issues())
+            while True:
+                symphony.dispatch(store, STATE, args.worker, "run", advance)
+                items = hub.issues()
+                active = [i for i in items.values() if i["state"] == "open" and
+                          hub.labels(i) & {"loop:ready", "loop:in-progress"}]
+                if not active:
+                    hub.git("fetch", "origin", "main")
+                    require(not hub.git("status", "--porcelain"), "main に未保存変更")
+                    require(not hub.git("diff", "--name-only", "HEAD..origin/main", "--", "scripts/loop_v2",
+                                        ".github/scripts", "WORKFLOW.md"), "制御器更新。同期して再起動してください")
+                    hub.git("merge", "--ff-only", "origin/main")
+                    if research.research_next(store, items, invoke):
+                        continue
+                if args.action == "run":
+                    return
+                time.sleep(symphony.workflow()[0]["poll_seconds"])
         else:
             symphony.dispatch(store, STATE, args.worker, args.action, advance)
 

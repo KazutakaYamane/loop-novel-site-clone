@@ -167,3 +167,5 @@ PR の本文の `AC:` 行に ID を書くと、CI の ac-coverage がそれぞ�
 [Symphony 型の運用手順](docs/loop-v2/run.md)と [WORKFLOW.md](WORKFLOW.md) に従う。専用の main で `python3 -B scripts/loop_v2/loop.py queue` を使って候補を確認し、`python3 -B scripts/loop_v2/loop.py watch` で継続監視する。実行すると GitHub App が Issue 更新から PR のマージまでを行う。従来の制御器と同時に起動しない。
 
 [開発ループの監視手順](docs/loop-v2/run.md#進捗と停止の監視)から進捗、判断待ち、利用率を確認できる。
+
+[調査候補の自動処理](docs/loop-v2/run.md#調査候補から実装まで)は既存の実装キューを処理した後に動作する。
