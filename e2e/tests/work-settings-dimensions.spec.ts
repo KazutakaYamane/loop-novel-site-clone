@@ -123,3 +123,28 @@ test("小説設定のジャンルは両幅で行間を8pxに保つ", { tag: "@AC
     expect.soft(rows).toEqual(width === 1280 ? [290, 332] : [559, 598, 637, 676, 715]);
   }
 });
+
+test("小説設定のPCのタブとスマホの保存ボタンを参照位置に配置する", { tag: "@AC-F10-2" }, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto("/");
+  await page.getByRole("main").getByRole("button", { name: "デモ読者として始める" }).click();
+  await expect(page.getByTestId("current-user")).toBeVisible();
+  await page.goto("/my/works/new");
+  await page.getByLabel("小説タイトル").fill("月の駅".repeat(30));
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("link", { name: "小説の設定を編集" }).click();
+  const tab = page.getByText("基本設定とオプション");
+  await expect(tab).toBeVisible();
+  const position = await tab.evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const rect = range.getBoundingClientRect();
+    return [Math.round(rect.left), Math.round(rect.top + rect.height / 2)];
+  });
+  expect.soft(position).toEqual([1040, 63]);
+  const edit = page.getByRole("heading", { name: "編集", exact: true });
+  expect.soft(await edit.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThan(1040);
+  await page.setViewportSize({ width: 412, height: 915 });
+  const save = page.getByRole("button", { name: "変更を保存" });
+  expect.soft((await save.boundingBox())?.y).toBe(781);
+});

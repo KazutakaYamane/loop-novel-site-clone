@@ -18,6 +18,7 @@ main:has(> .form) > nav a:last-child {
 
 @media (min-width: 768px) {
   main:has(> .form) {
+    --settings-end-space: 66px;
     max-width: 1080px;
     margin-right: max(0px, (100% - 1280px) / 2);
     padding: 0 34px 24px;
@@ -31,7 +32,7 @@ main:has(> .form) > nav a:last-child {
 
   /* 長いタイトルでも「編集」を同じ行に残し、入力欄の縦位置を変えない */
   main:has(> .form) > nav {
-    max-width: calc(100% - 212px);
+    max-width: calc(100% - 212px - var(--settings-end-space));
   }
 
   main:has(> .form) > .form {
@@ -50,9 +51,13 @@ main:has(> .form) > nav a:last-child {
 
   .settingsTitle {
     width: fit-content;
-    margin: -58px 0 14px auto;
-    line-height: 39px;
+    margin: -58px var(--settings-end-space) 14px auto;
+    line-height: 27px;
     padding-bottom: 1px;
+  }
+
+  .settingsTitle::after {
+    margin-top: 12px;
   }
 
   .settingsTitle::before {
@@ -329,7 +334,7 @@ main:has(> .form) > nav a:last-child {
 
   .form .actions {
     margin-inline: -16px;
-    padding: 16px 16px 19px;
+    padding: 16px 16px 15px;
     /* 縦長の画面では保存帯の下に次の項目を見せ、そこへのタップも通す */
     border-bottom: var(--action-offset) solid transparent;
     background-clip: padding-box;
