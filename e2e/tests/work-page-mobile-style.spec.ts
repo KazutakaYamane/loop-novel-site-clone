@@ -15,6 +15,9 @@ test("mobile contents background and detail row separators", {
   await main.getByRole("button", { name: "詳細" }).click();
   const table = main.locator("dl");
   await expect(table).toBeVisible();
+  const switcherBottom = await main.locator("[data-details]").evaluate((el) => el.getBoundingClientRect().bottom);
+  const tableTop = await table.evaluate((el) => el.getBoundingClientRect().top);
+  expect(tableTop - switcherBottom).toBe(8);
   await expect(table).toHaveCSS("row-gap", "8px");
   const row = table.locator("div").first();
   await expect(row).toHaveCSS("padding-block", "0px");
