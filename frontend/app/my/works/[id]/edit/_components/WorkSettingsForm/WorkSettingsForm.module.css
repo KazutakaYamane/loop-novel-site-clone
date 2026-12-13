@@ -8,6 +8,7 @@ main:has(> .form) {
 
 main:has(> .form) > nav {
   flex-wrap: nowrap;
+  color: var(--color-text-weak);
   white-space: nowrap;
 }
 
@@ -49,6 +50,11 @@ main:has(> .form) > nav a:last-child {
     line-height: 16px;
   }
 
+  .choiceInput[value="completed"] + .statusLabel::before {
+    width: 29px;
+    height: 27px;
+  }
+
   .settingsTitle {
     width: fit-content;
     margin: -58px var(--settings-end-space) 14px auto;
@@ -72,6 +78,14 @@ main:has(> .form) > nav a:last-child {
     margin-top: -3px;
   }
 
+  .row:first-child > label {
+    margin-top: -4px;
+  }
+
+  fieldset.row > div {
+    padding-top: 1px;
+  }
+
   .actions {
     padding-bottom: 22px;
   }
@@ -79,6 +93,14 @@ main:has(> .form) > nav a:last-child {
   .actions button {
     font-size: 15.4px;
   }
+
+  .actions > a {
+    font-size: 12.32px;
+  }
+}
+
+.form {
+  --check-shape: polygon(0 46%, 13% 34%, 37% 59%, 91% 4%, 100% 13%, 37% 94%);
 }
 
 .settingsTitle {
@@ -103,9 +125,19 @@ main:has(> .form) > nav a:last-child {
   scroll-margin-bottom: 76px;
 }
 
+.actions > * {
+  /* 端数の文字サイズでも字送りを整数に丸めず、参照の文字幅に合わせる */
+  text-rendering: geometricPrecision;
+}
+
+.actions > a {
+  margin-top: 4px;
+}
+
 .actions button {
   min-width: 100px;
   line-height: 19px;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 20%);
 }
 
 .hidden {
@@ -125,6 +157,8 @@ main:has(> .form) > nav a:last-child {
 }
 
 .status {
+  /* 選択中のボタンの z-index が、固定した保存操作より上に出ないようにする */
+  isolation: isolate;
   display: flex;
   flex: none;
   border: 0;
@@ -135,21 +169,30 @@ main:has(> .form) > nav a:last-child {
   display: block;
 }
 
+.statusOption + .statusOption {
+  margin-left: -1px;
+}
+
 .statusLabel {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  justify-content: center;
+  justify-content: flex-end;
   width: 68px;
   height: 60px;
-  padding-bottom: 2px;
+  padding-bottom: 9px;
   border: 1px solid #eae9e8;
+  border-radius: 3px 0 0 3px;
   color: var(--color-text-weak);
   background: #f7f6f5;
   font-size: 14px;
   line-height: 14px;
   cursor: pointer;
+}
+
+.statusOption + .statusOption .statusLabel {
+  border-radius: 0 3px 3px 0;
 }
 
 .statusLabel::before {
@@ -158,7 +201,7 @@ main:has(> .form) > nav a:last-child {
   height: 24px;
   background: currentColor;
   opacity: 0.3;
-  clip-path: polygon(0 46%, 13% 34%, 37% 59%, 91% 4%, 100% 13%, 37% 94%);
+  clip-path: var(--check-shape);
 }
 
 .choiceInput[value="running"] + .statusLabel::before {
@@ -175,11 +218,13 @@ main:has(> .form) > nav a:last-child {
 }
 
 .choiceInput:checked + .statusLabel {
+  position: relative;
+  z-index: 1;
   border-color: #0990cc;
-  border-radius: 3px;
   color: var(--color-surface);
   background: var(--color-accent);
   font-weight: 700;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 20%);
 }
 
 .choiceInput:focus-visible + .statusLabel,
@@ -279,18 +324,27 @@ main:has(> .form) > nav a:last-child {
   color: var(--color-text);
   background: #eae9e8;
   font-size: 14px;
-  line-height: 14px;
+  line-height: 15px;
   cursor: pointer;
 }
 
 .choiceInput:checked + .choiceLabel {
+  display: flex;
+  align-items: center;
+  font-weight: 700;
   border-color: var(--color-text-weak);
   color: var(--color-surface);
   background: var(--color-text-weak);
 }
 
 .choiceInput:checked + .choiceLabel::before {
-  content: "✓ ";
+  content: "";
+  flex: none;
+  width: 15px;
+  height: 14px;
+  margin-right: 6px;
+  background: currentColor;
+  clip-path: var(--check-shape);
 }
 
 .tags {
@@ -310,8 +364,21 @@ main:has(> .form) > nav a:last-child {
     max-width: calc(100% - 38px);
   }
 
+  main:has(> .form) > nav a:last-child::before,
   main:has(> .form) > nav::after {
-    content: "›";
+    content: "";
+    display: inline-block;
+    flex: none;
+    align-self: center;
+    width: 8px;
+    height: 14px;
+    vertical-align: -2px;
+    background: var(--color-border);
+    clip-path: polygon(0 10%, 18% 0, 100% 50%, 18% 100%, 0 90%, 64% 50%);
+  }
+
+  main:has(> .form) > nav::after {
+    margin-right: -2px;
   }
 
   .form {
@@ -325,7 +392,11 @@ main:has(> .form) > nav a:last-child {
     padding-inline: 16px;
     border-bottom: 1px solid var(--color-border);
     font-size: 13px;
-    line-height: 36px;
+    line-height: 22px;
+  }
+
+  .settingsTitle::after {
+    margin-top: 14px;
   }
 
   .form :is(input, textarea, fieldset) {
@@ -355,6 +426,7 @@ main:has(> .form) > nav a:last-child {
 
   .actions button {
     min-width: 95px;
+    font-size: 14.3px;
     line-height: 26px;
   }
 
@@ -375,27 +447,34 @@ main:has(> .form) > nav a:last-child {
 
   .statusLabel::before {
     width: 14px;
-    height: 14px;
+    height: 13px;
+    margin-bottom: 2px;
+  }
+
+  .choiceInput[value="running"] + .statusLabel::before {
+    width: 12px;
+    height: 11px;
   }
 
   .statusLabel {
     flex-direction: row;
     width: 100%;
     height: 44px;
-    padding-bottom: 0;
+    justify-content: center;
+    padding: 2px 8px 0 0;
     font-size: 13px;
   }
 
   .titleLabel {
     display: block;
-    line-height: 19px;
-    margin-bottom: 12px;
+    line-height: 17px;
+    margin-bottom: 14px;
     position: static;
     width: auto;
     height: auto;
     overflow: visible;
     clip-path: none;
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 700;
   }
 
@@ -445,13 +524,25 @@ main:has(> .form) > nav a:last-child {
     border-top: 0;
   }
 
+  .row input + p {
+    padding: 3px 0 7px;
+  }
+
+  .row:has(textarea) {
+    padding-bottom: 28px;
+  }
+
+  .row:has(.choices) {
+    padding-bottom: 31px;
+  }
+
   .row > label,
   .row > legend {
     margin-inline: -16px;
     padding: 0 16px 10px;
     line-height: 20px;
     border-bottom: 1px solid var(--color-border);
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .row > legend {
@@ -462,14 +553,16 @@ main:has(> .form) > nav a:last-child {
     max-width: 350px;
   }
 
-  fieldset.groupBody .choiceLabel {
-    line-height: 14px;
-  }
-
   .choiceLabel {
     padding: 6.5px 9.75px;
     font-size: 13px;
-    line-height: 13px;
+    line-height: 14px;
+  }
+
+  .choiceInput:checked + .choiceLabel::before {
+    width: 14px;
+    height: 13px;
+    margin-right: 5.5px;
   }
 
   .tags {
