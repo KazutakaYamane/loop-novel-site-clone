@@ -132,6 +132,7 @@
 @media (max-width: 767px) {
   .main {
     grid-template-columns: 100%;
+    align-content: start;
   }
 
   .primary {
@@ -156,6 +157,13 @@
     padding: 16px 0;
   }
 
+  [data-details="false"] + .details,
+  .primary:has([data-details="true"]) + .contents,
+  .details h2,
+  .contents h2 {
+    display: none;
+  }
+
   .details {
     margin: 0 16px 16px;
   }
@@ -169,6 +177,6 @@
   }
 
   .contents {
-    padding: 16px 0 48px;
+    padding: 0 0 48px;
   }
 }

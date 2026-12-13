@@ -1,3 +1,4 @@
+import { WorkSections } from "./WorkSections/WorkSections";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchPublicWork } from "@/lib/api/publicWorks";
@@ -27,6 +28,7 @@ export async function PublicWorkContent({ params }: Pick<PageProps<"/works/[work
           {work.introduction && <p className={styles.introductionText}>{work.introduction}</p>}
         </div>
 
+        <WorkSections />
         <section className={styles.details} aria-labelledby="details-heading">
           <h2 id="details-heading">詳細</h2>
           <dl>
