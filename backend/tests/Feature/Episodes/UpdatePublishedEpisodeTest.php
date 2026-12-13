@@ -41,7 +41,7 @@ test('publication changes require ownership and the right work', function (strin
     expect($this->episode->fresh()->toArray())->toBe($before);
 })->with(['PUT', 'DELETE'])->group('AC-F9174-6');
 
-test('publication changes reject missing and forged tokens', function (string $method) {
+test('publication changes require a valid token unless same-origin', function (string $method, array $headers) {
     $before = $this->episode->fresh()->toArray();
     $this->app->singleton(PreventRequestForgery::class, fn ($app) => new class($app, $app['encrypter']) extends PreventRequestForgery
     {
@@ -50,11 +50,17 @@ test('publication changes reject missing and forged tokens', function (string $m
             return false;
         }
     });
-    foreach ([[], ['X-CSRF-TOKEN' => 'forged']] as $headers) {
-        $this->actingAs($this->owner)->withSession(['_token' => 'valid'])->json($method, $this->url, $this->input, $headers)->assertStatus(419);
+    foreach ([[], ['Sec-Fetch-Site' => 'cross-site']] as $origin) {
+        $this->actingAs($this->owner)->withSession(['_token' => 'valid'])
+            ->json($method, $this->url, $this->input, $headers + $origin)->assertStatus(419);
+        expect($this->episode->fresh()->toArray())->toBe($before);
     }
-    expect($this->episode->fresh()->toArray())->toBe($before);
-})->with(['PUT', 'DELETE'])->group('AC-F9174-6');
+
+    $this->json($method, $this->url, $this->input, $headers + ['Sec-Fetch-Site' => 'same-origin'])->assertOk();
+    $fresh = $this->episode->fresh();
+    expect($fresh->isPublished())->toBe($method === 'PUT')
+        ->and($fresh->only('title', 'body'))->toBe($method === 'PUT' ? $this->input : $this->episode->only('title', 'body'));
+})->with(['PUT', 'DELETE'])->with(['missing' => [[]], 'forged' => [['X-CSRF-TOKEN' => 'forged']]])->group('AC-F9174-6');
 
 test('both changes lock and reject a withdrawn episode', function (string $method) {
     $this->actingAs($this->owner)->deleteJson($this->url)->assertOk();
