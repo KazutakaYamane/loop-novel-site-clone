@@ -64,13 +64,19 @@ def github():
     return dict(issues=issues, done=done, fetched=int(time.time()))
 
 
-def local(state):
-    with (state / "lock").open("a") as lock:
-        try:
+def locked(path):
+    try:
+        with path.open("rb") as lock:
             fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            running = False
-        except BlockingIOError:
-            running = True
+    except FileNotFoundError:
+        return False
+    except BlockingIOError:
+        return True
+    return False
+
+
+def local(state):
+    running = locked(state / "lock")
     db = sqlite3.connect((state / "state.sqlite").as_uri() + "?mode=ro", uri=True)
     try:
         jobs, models = {}, {}
@@ -79,7 +85,8 @@ def local(state):
             history = {}
             for run in j.get("runs", []):
                 history[run["run"]] = {k: run.get(k) for k in ("model", "reasoning_effort", "reason")}
-            if running and j.get("active_model") and not j.get("isolated"):
+            worker = running and n > 0 and j["phase"] != "merged" and locked(state / f"worker-{n}.lock")
+            if running and (n <= 0 or worker) and j.get("active_model") and not j.get("isolated"):
                 run = j["active_model"]
                 history[run["run"]] = dict(model=run["model"], reasoning_effort=run["reasoning_effort"],
                                             reason=run["reason"], active=True)
@@ -88,7 +95,7 @@ def local(state):
             if n <= 0:
                 continue
             jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0),
-                           report=j.get("reason", ""),
+                           worker=worker, retry_at=j.get("retry_at", 0), report=j.get("reason", ""),
                            recovery=j.get("recovery"), isolated=j.get("isolated", False),
                            mismatches=j.get("mismatches", 0), stalled=j.get("stalled", 0),
                            last_comparison=(j.get("comparisons") or [None])[-1])
@@ -153,6 +160,25 @@ def needed(row):
     return None
 
 
+def activity(row, now):
+    phase = row.get("phase")
+    if row["action"]:
+        return "waiting"
+    if phase == "merged":
+        return "merged"
+    if phase == "retry" or row.get("retry_at", 0) > now:
+        return "retry"
+    if phase == "ci":
+        return "ci"
+    if row.get("worker") or any(m.get("active") for m in row["models"].values()):
+        return "working"
+    if row.get("research") in ("available", "investigating", "publishing"):
+        return "queued"
+    if phase or {"loop:ready", "loop:in-progress", "loop:retry"} & set(row["tags"]):
+        return "retry" if "loop:retry" in row["tags"] else "queued"
+    return "idle"
+
+
 def snapshot(state, log, remote, windows):
     running, jobs, research, models, progressed = local(state)
     rows = {i["id"]: dict(i) for i in remote.get("issues", [])}
@@ -162,10 +188,13 @@ def snapshot(state, log, remote, windows):
     for n, info in research.items():
         if n in rows and "enhancement" in rows[n]["tags"]:
             rows[n].update(info)
+    now = int(time.time())
     actions, pending, held = [], False, 0
     for n, row in sorted(rows.items()):
         row["models"] = models.get(n, {})
         row["action"] = needed(row)
+        row["activity"] = activity(row, now)
+        row.pop("worker", None)
         row.pop("report", None)
         if row["action"]:
             actions.append(dict(id=n, text=row["action"]))
@@ -177,10 +206,17 @@ def snapshot(state, log, remote, windows):
     if held:
         actions.append(dict(id=None, text=f"調査候補{held}件が資料不足などで保留中"))
     status = "stopped" if not running else "working" if pending else "waiting" if actions else "idle"
+    # 通知の state は着手可能な仕事も含む。画面には実際の作業を優先して表示する。
+    current = {row["activity"] for row in rows.values()}
+    if any(m.get("active") for m in models.get(0, {}).values()):
+        current.add("working")
+    display = next((k for k in ("working", "retry", "ci", "queued") if k in current),
+                   "waiting" if actions else "idle")
     alerts = ["GitHub の更新に失敗しました。最終取得時刻を確認してください"] if remote.get("offline") else []
     return dict(**{key: value for key, value in remote.items() if key != "issues"}, state=status,
+                activity=display if running else "stopped",
                 reason="" if running else diagnosis(log, windows), actions=actions, progressed=progressed,
-                rows=list(rows.values()), alerts=alerts, planning=models.get(0, {}), now=int(time.time()))
+                rows=list(rows.values()), alerts=alerts, planning=models.get(0, {}), now=now)
 
 
 def toast(title, body, url):

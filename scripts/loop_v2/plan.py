@@ -47,6 +47,24 @@ def overlap(a, b):
     return a == b or any(x.endswith("/**") and y.startswith(x[:-2]) for x, y in ((a, b), (b, a)))
 
 
+def valid_path(path):
+    if not isinstance(path, str) or not path or path == "." or str(Path(path)) != path:
+        return False
+    literal = path.removesuffix("/**")
+    parts = Path(literal).parts
+    if Path(path).is_absolute() or ".." in parts or re.search(r"[?*\s\\\x00]", literal):
+        return False
+    # 新規ファイルでも [id] などのルート部分だけは既存ディレクトリに限定する。
+    for i, part in enumerate(parts):
+        if "[" not in part and "]" not in part:
+            continue
+        if parts[:2] != ("frontend", "app") or not re.fullmatch(r"\[[a-zA-Z_][a-zA-Z_0-9]*\]", part):
+            return False
+        if not ROOT.joinpath(*parts[:i+1]).is_dir():
+            return False
+    return True
+
+
 def validate(rows, expected, refs, closed=(), *, before_grouping=False):
     ids = {r["id"] for r in rows}
     require(len(ids) == len(rows) and not ids.intersection(closed), "Issue ID 重複")
@@ -57,12 +75,7 @@ def validate(rows, expected, refs, closed=(), *, before_grouping=False):
                 and r["files"] and r["scope"].strip() and r["title"].strip(), "Issue 書式不正")
         require(set(r["refs"]) <= set(refs) and (not r["ui"] or r["refs"]), "参照不足")
         for path in r["files"]:
-            # Next.js の動的ルートは実在するディレクトリ名としてのみ許す。
-            literal = path.removesuffix("/**")
-            if literal.startswith("frontend/app/") and (ROOT / literal).exists():
-                literal = re.sub(r"/\[([a-zA-Z_][a-zA-Z_0-9]*)\](?=/|$)", r"/\1", literal)
-            require(path and path != "." and str(Path(path)) == path and not Path(path).is_absolute() and ".." not in Path(path).parts
-                    and not re.search(r"[?*\[\]\s]", literal), "対象パス不正")
+            require(valid_path(path), "対象パス不正")
         require(set(r["depends"]) <= ids.union(closed), "依存先不明")
         graph[r["id"]] = set(r["depends"]) - set(closed)
     try:

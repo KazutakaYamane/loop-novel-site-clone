@@ -5,7 +5,7 @@
 <title>開発ループ ｜ 小説投稿サイト</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#192941;font:15px/1.6 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:40px 22px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:26px;margin:4px 0}h2{font-size:17px;margin:28px 0 10px}small,footer{font-size:13px;color:#536680}button,.box{border:1px solid #dbe2ee;background:white;border-radius:14px;padding:18px}button{cursor:pointer;color:#154694;font-weight:600;padding:10px 15px}button:disabled{color:#657185}a{color:#1957ab;text-decoration:none}a:hover{text-decoration:underline}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.metric{display:block;font-size:27px;font-variant-numeric:tabular-nums}.row+.row{border-top:1px solid #e6eaf0;padding-top:15px;margin-top:15px}#state{display:inline-block;padding:4px 12px;border-radius:20px;background:#e1e7f2;font-weight:bold}#state.live{background:#cef5e7;color:#065e47}#state.wait{background:#fff0c9;color:#7a4b00}#state.bad,.warning{background:#ffe7dc;color:#922e12}.warning{margin:10px 0;padding:12px;border-radius:8px;overflow-wrap:anywhere}progress{width:100%;accent-color:#2075c4}footer{margin-top:24px}p{margin:10px 0 0}.pill{color:#275a9c;background:#ebf3ff;border-radius:8px;padding:4px 10px}
-@media(min-width:650px){#counts{grid-template-columns:repeat(6,minmax(0,1fr))}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
+@media(min-width:650px){#counts{grid-template-columns:repeat(7,minmax(0,1fr))}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
 </style>
 <main>
 <header><div><small>小説投稿サイト　/　ローカル開発</small><h1>開発ループ</h1></div></header>
@@ -28,7 +28,7 @@ const stamp=t=>t?new Date(t*1000).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',
 function add(parent,tag,text='',cls=''){
  const e=document.createElement(tag);e.textContent=text;e.className=cls;parent.append(e);return e
 }
-const states={working:['稼働中','live'],waiting:['返事待ち','wait'],idle:['依存待ち',''],stopped:['停止中','bad']}
+const states={working:['作業中','live'],queued:['着手待ち','wait'],retry:['自動復旧待ち','wait'],ci:['CI待ち','wait'],waiting:['返事待ち','wait'],idle:['待機中',''],stopped:['停止中','bad']}
 const issue=n=>'https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+n
 function notices(messages,actions,state){
  const count=actions.length
@@ -42,24 +42,24 @@ function notices(messages,actions,state){
   if(a.id)add(row,'a','Issue を開く').href=issue(a.id)
  }
 }
-const groups=['調査待ち','計画中','着手待ち','処理中','対応待ち','完了']
+const groups=['調査待ち','計画中','着手待ち','作業中','CI・復旧待ち','対応待ち','完了']
 const researchNames={available:'詳細調査待ち',investigating:'調査中',blocked:'資料待ち',decision:'要件判断待ち',publishing:'発行中',issued:'実装へ移行',waiting:'依存待ち'}
 let filter=null,last
 function group(r){
- if(r.phase==='merged')return 5
- if(r.action)return 4
- if(r.tags.includes('enhancement'))return ['investigating','publishing','issued'].includes(r.research)?1:0
- if(['retry','replanning'].includes(r.phase))return 3
- if(r.tags.includes('loop:ready')&&(!r.phase||['new','escalated','replan'].includes(r.phase)))return 2
- if(r.phase==='replan'||r.tags.includes('loop:replan')||r.tags.includes('loop:planned'))return 1
- return 3
+ if(r.phase==='merged')return 6
+ if(r.action)return 5
+ if(r.activity==='working')return 3
+ if(['ci','retry'].includes(r.activity))return 4
+ if(r.tags.includes('enhancement'))return 0
+ if(r.phase==='replan'||r.tags.includes('loop:planned'))return 1
+ return 2
 }
 function select(index){filter=index;if(last)render(last)}
 el('all').onclick=()=>select(null)
 function render(d){
  if(d.loading)return
  if(!d.rows||Date.now()/1000-d.now>180)throw Error()
- const [name,style]=states[d.state]
+ const [name,style]=states[d.activity||d.state]
  el('state').className=style
  el('state').textContent=name
  el('reason').textContent=d.reason
@@ -76,7 +76,7 @@ function render(d){
   add(b,'small',name);add(b,'strong',rows.filter(r=>group(r)===i).length,'metric')
  }
  const formal=rows.filter(r=>!r.tags.includes('enhancement'))
- const complete=formal.filter(r=>group(r)===5).length
+ const complete=formal.filter(r=>group(r)===6).length
  el('ratio').textContent='正式な実装Issue　'+complete+' / '+formal.length+'件 完了'
  el('completion').max=formal.length||1;el('completion').value=complete
  const visible=rows.filter(r=>filter===null||group(r)===filter)
@@ -105,9 +105,11 @@ function render(d){
    add(info,'small',m.reason||'選択理由の記録なし')
   }
   const phase=r.phase||r.tags[0]?.slice(5)
-  const detail=researchNames[r.research]||phases[phase]
+  const detail=r.activity==='retry'?'自動復旧待ち':r.activity==='ci'?'CI待ち':
+   r.activity==='queued'?(r.research?'詳細調査待ち':'着手待ち'):researchNames[r.research]||phases[phase]
   const label=groups[group(r)]
-  add(row,'span',label+(detail&&detail!==label?' ・ '+detail:''),'pill')
+  const caption=group(r)===4?detail:label+(detail&&detail!==label?' ・ '+detail:'')
+  add(row,'span',caption,'pill')
  }
  el('planning').replaceChildren()
  for(const [role,m] of Object.entries(d.planning||{})){
