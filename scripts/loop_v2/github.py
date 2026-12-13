@@ -78,13 +78,22 @@ def pr(branch):
     return rows[0] if rows else None
 
 
+def current(checks):
+    # PR 本文の更新などで同じ検査が再起動すると、concurrency が先の実行を取り消し、両方が一覧に残る。
+    def replaced(job):
+        return job.get("conclusion") == "CANCELLED" and job.get("startedAt") and any(
+            (other.get("workflowName"), other.get("name")) == (job.get("workflowName"), job.get("name"))
+            and (other.get("startedAt") or "") > job["startedAt"] for other in checks)
+    return [job for job in checks if not replaced(job)]
+
+
 def verdict(row, reviewed):
     require(row and reviewed and row["headRefOid"] == reviewed, "レビュー済み SHA 不一致")
     require(row["state"] == "OPEN", "PR は open ではありません")
     expected = {(w, name) for w, names in REQUIRED.items() for name in names}
     found = set()
     failed = []
-    for job in row["statusCheckRollup"] or []:
+    for job in current(row["statusCheckRollup"] or []):
         key = job.get("workflowName"), job.get("name")
         if key not in expected:
             continue
@@ -103,8 +112,9 @@ def verdict(row, reviewed):
 def evidence(row, ui):
     urls = set()
     artifacts = {}
-    for job in row["statusCheckRollup"]:
-        if job.get("workflowName") not in REQUIRED:
+    for job in current(row["statusCheckRollup"]):
+        # AC coverage は PR 本文の編集でも起動する。載せると本文の更新と再実行が終わらなくなる。
+        if job.get("workflowName") not in REQUIRED.keys() - {"AC coverage"}:
             continue
         url = job["detailsUrl"].split("/job/")[0]
         urls.add(url)

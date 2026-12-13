@@ -49,3 +49,11 @@
 | [0041](0041-role-instructions.md) | 初期構築と計画の専用指示を必要な役割だけが読む | 採用 |
 | [0042](0042-small-issue-planning.md) | 小さな変更を発行前に統合する | 採用 |
 | [0043](0043-repair-images.md) | 修正担当への参照画像の再送を絞る | 採用 |
+| [0044](0044-container-access.md) | 作業コピーのコンテナ用ファイルに読み取り権限を補う | 採用 |
+| [0045](0045-local-monitor.md) | 制御器と別プロセスで進捗を監視する | 採用 |
+| [0046](0046-research-queue.md) | 調査候補から実装 Issue を発行する | 採用 |
+| [0047](0047-claude-quota-monitor.md) | Claude の利用枠判定を制御器と監視画面で共有する | 採用 |
+| [0048](0048-loop-recovery.md) | 画面差分の進捗と Issue 単位の復旧を管理する | 採用 |
+| [0049](0049-technical-retries.md) | 技術的な再試行とオーナー判断を分離する | 採用 |
+| [0050](0050-edit-and-unpublish-episodes.md) | 公開後の話の編集と取り下げ | 採用 |
+| [0051](0051-review-scope-and-carry-over.md) | 画面の再比較の範囲を絞り、製品が変わらない main の取り込みではレビューを引き継ぐ | 採用 |

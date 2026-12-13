@@ -12,7 +12,7 @@ export default function LoginPage() {
   return (
     <main className={styles.main}>
       <div className={styles.inner}>
-        <Image className={styles.logo} src="/images/logo.svg" alt="" width={230} height={44} priority />
+        <Image className={styles.logo} src="/images/login-logo.svg" alt="" width={231} height={49} priority />
         <h1 className={styles.title}>ログイン</h1>
         <p className={styles.notice}>
           {"個人情報を保持しないため、会員登録とログインを無効にしています。"}
