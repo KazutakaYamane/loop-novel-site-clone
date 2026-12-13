@@ -103,7 +103,7 @@ test('a published episode is not edited by saving a draft', function () {
     $this->actingAs($this->owner)
         ->putJson("/api/my/works/{$this->work->id}/episodes/{$episode->id}", ['title' => '書き換え', 'body' => '書き換えた本文'])
         ->assertConflict()
-        ->assertJson(['message' => '公開済みのエピソードは編集できません。']);
+        ->assertJson(['message' => 'このエピソードは公開済みです。画面を読み込み直してください。']);
 
     $fresh = $episode->fresh();
     expect($fresh?->title)->toBe('公開済み')

@@ -101,8 +101,8 @@ test("the owner publishes a draft with what is written in the editor", { tag: "@
   await expect(episodeRows(page).first()).toContainText("公開中");
   await expect(episodeRows(page).first().locator("time")).toBeVisible();
   await page.goto(`/my/works/${workId}/episodes/${episodeId}/edit`);
-  await expect(page.getByText("公開済みのエピソードは編集できません。")).toBeVisible();
-  await expect(page.getByLabel("本文")).toHaveCount(0);
+  await expect(page.getByLabel("エピソードタイトル")).toHaveValue("公開する話");
+  await expect(page.getByLabel("本文")).toHaveValue("書き上げた本文");
 });
 
 test("episodes are listed in the order they were created", { tag: "@AC-F4-8" }, async ({ page }) => {

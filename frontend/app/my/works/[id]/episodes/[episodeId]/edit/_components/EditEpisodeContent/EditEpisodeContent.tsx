@@ -7,7 +7,7 @@ import { WorkForbidden } from "@/app/my/works/_components/WorkForbidden/WorkForb
 import styles from "@/app/my/works/_components/workPage.module.css";
 import { EpisodeForm } from "../../../../_components/EpisodeForm/EpisodeForm";
 
-// 話の執筆の画面。他の利用者の話は中身を出さない(AC-F4-7)。公開後の編集は作らない(要件書 7 章)
+// 話の執筆の画面。他の利用者の話は中身を出さない(AC-F4-7)
 export async function EditEpisodeContent({ params }: Pick<PageProps<"/my/works/[id]/episodes/[episodeId]/edit">, "params">) {
   const { id, episodeId } = await params;
   const cookieStore = await cookies();
@@ -28,16 +28,7 @@ export async function EditEpisodeContent({ params }: Pick<PageProps<"/my/works/[
         <Link href={`/my/works/${work.id}`}>{work.title}</Link>
       </nav>
       <h1 className={styles.title}>{episode.title}</h1>
-      {episode.status === "published" ? (
-        <>
-          <p className={styles.notice}>公開済みのエピソードは編集できません。</p>
-          <Link className={styles.back} href={`/my/works/${work.id}`}>
-            小説に戻る
-          </Link>
-        </>
-      ) : (
-        <EpisodeForm workId={work.id} episode={episode} />
-      )}
+      <EpisodeForm workId={work.id} episode={episode} />
     </main>
   );
 }

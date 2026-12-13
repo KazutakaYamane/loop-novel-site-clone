@@ -28,7 +28,9 @@ Route::middleware('auth')->prefix('my')->group(function () {
     Route::middleware('throttle:'.EpisodeRateLimitServiceProvider::LIMITER)->group(function () {
         Route::apiResource('works.episodes', EpisodeController::class)->scoped()->only(['store', 'update']);
         Route::post('works/{work}/episodes/{episode}/publication', [EpisodePublicationController::class, 'store'])->scopeBindings();
+        Route::put('works/{work}/episodes/{episode}/publication', [EpisodePublicationController::class, 'update'])->scopeBindings();
     });
+    Route::delete('works/{work}/episodes/{episode}/publication', [EpisodePublicationController::class, 'destroy'])->scopeBindings();
 });
 
 Route::get('/new-arrivals', [NewArrivalsController::class, 'index']);

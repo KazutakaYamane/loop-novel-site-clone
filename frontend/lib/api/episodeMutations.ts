@@ -13,13 +13,7 @@ export type EpisodeSaveResult =
 
 const RETRY = { form: ["保存できませんでした。時間をおいてもう一度お試しください。"] };
 
-const refusals: Partial<Record<number, Record<string, string[]>>> = {
-  403: { form: ["このエピソードは編集できません。"] },
-  // 公開後の編集は作らない(要件書 7 章)
-  409: { form: ["公開済みのエピソードは編集できません。"] },
-};
-
-async function send(path: string, method: "POST" | "PUT", input: EpisodeInput): Promise<EpisodeSaveResult> {
+async function send(path: string, ...[method, input]: ["POST" | "PUT", EpisodeInput] | ["DELETE"]): Promise<EpisodeSaveResult> {
   const token = await fetchCsrfToken();
   if (token === null) {
     return { ok: false, errors: RETRY };
@@ -37,6 +31,13 @@ async function send(path: string, method: "POST" | "PUT", input: EpisodeInput): 
     const episode: Episode = await response.json();
     return { ok: true, episode };
   }
+  if (response.status === 403) {
+    return { ok: false, errors: { form: ["このエピソードは編集できません。"] } };
+  }
+  if (response.status === 409) {
+    const { message }: { message: string } = await response.json();
+    return { ok: false, errors: { form: [message] } };
+  }
   if (response.status === 422) {
     const { errors }: { errors: Record<string, string[]> } = await response.json();
     return { ok: false, errors };
@@ -44,7 +45,7 @@ async function send(path: string, method: "POST" | "PUT", input: EpisodeInput): 
   if (isEpisodeRateLimited(response)) {
     return { ok: false, errors: {}, rateLimited: true };
   }
-  return { ok: false, errors: refusals[response.status] ?? RETRY };
+  return { ok: false, errors: RETRY };
 }
 
 export function createEpisode(workId: number, input: EpisodeInput): Promise<EpisodeSaveResult> {
@@ -58,4 +59,12 @@ export function saveEpisode(workId: number, episodeId: number, input: EpisodeInp
 // 公開はフォームの内容を保存してから公開する。本文が空なら Laravel が 422 で拒む(AC-F4-6)
 export function publishEpisode(workId: number, episodeId: number, input: EpisodeInput): Promise<EpisodeSaveResult> {
   return send(`/api/my/works/${workId}/episodes/${episodeId}/publication`, "POST", input);
+}
+
+export function updatePublishedEpisode(workId: number, episodeId: number, input: EpisodeInput): Promise<EpisodeSaveResult> {
+  return send(`/api/my/works/${workId}/episodes/${episodeId}/publication`, "PUT", input);
+}
+
+export function unpublishEpisode(workId: number, episodeId: number): Promise<EpisodeSaveResult> {
+  return send(`/api/my/works/${workId}/episodes/${episodeId}/publication`, "DELETE");
 }

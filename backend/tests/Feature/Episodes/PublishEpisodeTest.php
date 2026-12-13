@@ -57,7 +57,7 @@ test('an episode that is already published is not published again', function () 
     $this->actingAs($this->owner)
         ->postJson("/api/my/works/{$this->work->id}/episodes/{$published->id}/publication", ['title' => '書き換え', 'body' => '書き換え'])
         ->assertConflict()
-        ->assertJson(['message' => '公開済みのエピソードは編集できません。']);
+        ->assertJson(['message' => 'このエピソードは公開済みです。画面を読み込み直してください。']);
 
     $fresh = $published->fresh();
     expect($fresh?->title)->toBe('公開済み')
