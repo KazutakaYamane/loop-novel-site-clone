@@ -57,3 +57,4 @@
 | [0049](0049-technical-retries.md) | 技術的な再試行とオーナー判断を分離する | 採用 |
 | [0050](0050-edit-and-unpublish-episodes.md) | 公開後の話の編集と取り下げ | 採用 |
 | [0051](0051-review-scope-and-carry-over.md) | 画面の再比較の範囲を絞り、製品が変わらない main の取り込みではレビューを引き継ぐ | 採用 |
+| [0052](0052-resident-loop-and-reminders.md) | 制御器を常駐させ、人の対応が必要なときだけ通知する | 採用 |
