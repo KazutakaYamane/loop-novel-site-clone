@@ -16,6 +16,7 @@ import time
 from xml.etree import ElementTree
 
 import quota
+import decisions
 
 HERE = Path(__file__).resolve().parent
 REPO = "KazutakaYamane/loop-novel-site-clone"
@@ -95,14 +96,17 @@ def local(state):
             if n <= 0:
                 continue
             jobs[n] = dict(phase=j["phase"], attempts=j["attempts"], restored=j.get("restored", 0),
+                           decision=j.get("decision"), revision=j.get("decision_after"),
                            worker=worker, retry_at=j.get("retry_at", 0), report=j.get("reason", ""),
                            recovery=j.get("recovery"), isolated=j.get("isolated", False),
                            mismatches=j.get("mismatches", 0), stalled=j.get("stalled", 0),
                            last_comparison=(j.get("comparisons") or [None])[-1])
         research = {}
         if db.execute("SELECT 1 FROM sqlite_master WHERE name='research'").fetchone():
-            for n, status, reason in db.execute("SELECT id,status,reason FROM research"):
-                research[n] = dict(research=status, reason=reason[:400])
+            for n, status, reason, sig, payload in db.execute("SELECT id,status,reason,signature,payload FROM research"):
+                research[n] = dict(research=status, reason=reason)
+                if status == "decision":
+                    research[n].update(decision=json.loads(payload or "null"), revision=sig)
         progressed = db.execute("SELECT max(at) FROM events").fetchone()[0]
         return running, jobs, research, models, progressed
     finally:
@@ -195,7 +199,11 @@ def snapshot(state, log, remote, windows):
         row["action"] = needed(row)
         row["activity"] = activity(row, now)
         row.pop("worker", None)
-        row.pop("report", None)
+        report = row.pop("report", "") or row.get("reason", "")
+        if row["action"]:
+            row["card"] = decisions.card(row, report)
+        row.pop("revision", None)
+        row.pop("decision", None)
         if row["action"]:
             actions.append(dict(id=n, text=row["action"]))
         elif row.get("research"):
@@ -211,7 +219,7 @@ def snapshot(state, log, remote, windows):
     if any(m.get("active") for m in models.get(0, {}).values()):
         current.add("working")
     display = next((k for k in ("working", "retry", "ci", "queued") if k in current),
-                   "waiting" if actions else "idle")
+                   "waiting" if any(row["action"] for row in rows.values()) else "idle")
     alerts = ["GitHub の更新に失敗しました。最終取得時刻を確認してください"] if remote.get("offline") else []
     return dict(**{key: value for key, value in remote.items() if key != "issues"}, state=status,
                 activity=display if running else "stopped",

@@ -11,6 +11,7 @@ import sys
 import time
 
 import agents
+import decisions
 import context
 import fidelity
 import github as hub
@@ -96,6 +97,8 @@ def invoke(store, job, role, prompt, preferred="codex", images=()):
             prompt += "\n制御器がコミットした docs/requirements/auto の追補も正式 AC。追補は編集禁止。\n"
         guide = context.guide(job["issue"], job["base"])
         prompt += "\n" + json.dumps({"guide": guide}, ensure_ascii=False, separators=(",", ":"))
+    if job["id"] != 0:
+        prompt = decisions.PROMPT + prompt
     return agents.run(role, symphony.workflow()[1] + "\n" + RULES + prompt, preferred, job, lambda: store.save(job), images)
 
 
@@ -226,10 +229,11 @@ def publish_plan(store, all_issues):
     store.save(job, "issued")
 
 
-def halt(store, job, report, kind="escalated"):
+def halt(store, job, report, kind="escalated", decision=None):
     if kind == "replan" and job.get("replans", 0) >= 2:
         kind = "hold_plan"
     if job["phase"] != "reporting":
+        job["decision"] = decisions.structured(decision)
         job["report_number"] = job.get("report_number", 0) + 1
     job.update(reason=report, disposition=kind)
     store.save(job, "reporting")
@@ -359,7 +363,7 @@ def review_candidate(store, job, issue, head):
         result = invoke(store, job, "compare" if final else "review", prompt, images=images)
         status = result["status"]
         if status in ("escalated", "replan"):
-            halt(store, job, result["report"], status)
+            halt(store, job, result["report"], status, result.get("decision"))
             return
         after = hub.git("rev-parse", "HEAD")
         require(not hub.git("status", "--porcelain") and source == fidelity.signature(),
@@ -541,7 +545,7 @@ def advance(store, job, issue, preferred):
         job.pop("repair_worker", None)
         status = result["status"]
         if status in ("replan", "escalated"):
-            halt(store, job, result["report"], status)
+            halt(store, job, result["report"], status, result.get("decision"))
             return
         require(not hub.git("status", "--porcelain"), "未コミットの変更あり")
         after = hub.git("rev-parse", "HEAD")

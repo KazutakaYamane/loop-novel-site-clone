@@ -3,7 +3,7 @@ const { chromium, devices } = require("playwright");
 const { randomBytes } = require("node:crypto");
 const origin = "http://web:3000";
 
-async function open(page, screen) {
+async function open(page, screen, device) {
   const main = page.getByRole("main");
   const routes = {
     "layout-header": "/", "layout-footer": "/", login: "/login",
@@ -12,7 +12,20 @@ async function open(page, screen) {
     "reading-preview": "/works/2", "missing-page": "/works/0",
   };
   await page.goto(routes[screen] || "/", { waitUntil: "domcontentloaded" });
-  if (screen === "reading-preview") {
+  if (device === "sp" && ["public-work", "public-work-detail"].includes(screen)) {
+    const contents = main.locator("nav[aria-labelledby=contents-heading]");
+    const details = main.locator("section[aria-labelledby=details-heading] dl");
+    await contents.waitFor({ state: "visible" });
+    if (await details.isVisible()) throw Error("スマホの初期表示は目次のみを想定。詳細も表示されています");
+    if (screen === "public-work-detail") {
+      const url = page.url();
+      const name = { name: "詳細", exact: true };
+      await main.getByRole("tab", name).or(main.getByRole("button", name)).click();
+      await details.waitFor({ state: "visible" });
+      await contents.waitFor({ state: "hidden" });
+      if (page.url().split("#")[0] !== url.split("#")[0]) throw Error("詳細が別ページに遷移しました");
+    }
+  } else if (screen === "reading-preview") {
     await main.getByRole("navigation", { name: "目次" }).getByRole("link").first().click();
     await page.getByTestId("episode-body").waitFor();
   } else if (screen === "session-notice") {
@@ -66,7 +79,7 @@ async function capture(browser, screen, device, selectors) {
   const context = await browser.newContext(options(device === "sp"));
   try {
     const page = await localPage(context);
-    await open(page, screen);
+    await open(page, screen, device);
     const values = {};
     for (const selector of selectors) {
       const el = selector.startsWith("label=")
@@ -97,7 +110,8 @@ async function capture(browser, screen, device, selectors) {
   }
 }
 
-(async () => {
+module.exports = { open, options, localPage };
+if (!module.parent) (async () => {
   const browser = await chromium.launch();
   try {
     for (const [screen, selectors] of Object.entries(JSON.parse(process.argv[2]))) {

@@ -6,19 +6,27 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#192941;font:15px/1.6 system-ui,sans-serif}main{max-width:1020px;margin:auto;padding:40px 22px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}h1{font-size:26px;margin:4px 0}h2{font-size:17px;margin:28px 0 10px}small,footer{font-size:13px;color:#536680}button,.box{border:1px solid #dbe2ee;background:white;border-radius:14px;padding:18px}button{cursor:pointer;color:#154694;font-weight:600;padding:10px 15px}button:disabled{color:#657185}a{color:#1957ab;text-decoration:none}a:hover{text-decoration:underline}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.metric{display:block;font-size:27px;font-variant-numeric:tabular-nums}.row+.row{border-top:1px solid #e6eaf0;padding-top:15px;margin-top:15px}#state{display:inline-block;padding:4px 12px;border-radius:20px;background:#e1e7f2;font-weight:bold}#state.live{background:#cef5e7;color:#065e47}#state.wait{background:#fff0c9;color:#7a4b00}#state.bad,.warning{background:#ffe7dc;color:#922e12}.warning{margin:10px 0;padding:12px;border-radius:8px;overflow-wrap:anywhere}progress{width:100%;accent-color:#2075c4}footer{margin-top:24px}p{margin:10px 0 0}.pill{color:#275a9c;background:#ebf3ff;border-radius:8px;padding:4px 10px}
 @media(min-width:650px){#counts{grid-template-columns:repeat(7,minmax(0,1fr))}}@media(max-width:540px){#limits{grid-template-columns:1fr}main{padding:20px 14px}}
+.decision{overflow-wrap:anywhere}.decision+.decision{border-top:1px solid #dbe2ee;margin-top:20px;padding-top:20px}
+.decision h3{font-size:18px;line-height:1.5;margin:8px 0}.options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:10px;margin:14px 0}
+.option{display:flex;flex-direction:column;gap:8px;border:1px solid #ced9e8;border-radius:12px;padding:14px}
+.option p{margin:0 0 6px;font-size:14px}.option button{margin-top:auto;align-self:start}
+.option:first-child{border-color:#94b7eb;background:#f5f9ff}.option:first-child strong{color:#144f9e}
+details{overflow-wrap:anywhere}summary{cursor:pointer;color:#275a9c}details p,.request{white-space:pre-wrap;font-size:14px}
+#held{margin-top:18px}#held>summary{font-weight:bold}.source{padding:12px 0;border-bottom:1px solid #e6eaf0}
 </style>
 <main>
 <header><div><small>小説投稿サイト　/　ローカル開発</small><h1>開発ループ</h1></div></header>
 <p><span id="state">確認中</span>　<span id="reason"></span></p>
 <p><small id="stamp"></small></p>
 <div id="alerts" role="alert"></div>
-<section id="needs" hidden><h2>あなたの対応が必要です</h2><div id="actions" class="box"></div></section>
+<section id="needs" hidden><h2>あなたの判断が必要です</h2><div id="actions" class="box"></div></section>
+<details id="held" class="box" hidden><summary id="heldTitle"></summary><p>今すぐの回答は不要です。資料の追加や条件の変更後に再調査します。</p><div id="heldList"></div></details>
 <h2>進捗</h2><section id="counts" class="grid"></section>
 <p id="ratio"></p><progress id="completion" aria-label="実装Issueの完了率"></progress>
 <header><h2>作業一覧</h2><button id="all">全件表示</button></header><section id="jobs" class="box"></section>
 <h2>モデル利用枠</h2><div id="planning"></div><section id="limits" class="grid"></section>
 <footer>完了は受け入れ条件に対応する完了済みIssueの件数です。進捗率は調査と要件策定中を除いた正式な実装Issueのみで算出します。<br>
-返事が必要なときと、30分以上停止したときは Windows に通知します。回答や承認は Claude Code のチャットで伝えてください。<br>
+返事が必要なときと、30分以上停止したときは Windows に通知します。判断はメインチャットで選択してください。<br>
 <a href="https://github.com/KazutakaYamane/loop-novel-site-clone/issues">GitHub Issues</a>　<a href="https://github.com/KazutakaYamane/loop-novel-site-clone/actions">CI 履歴</a></footer>
 </main>
 <script>
@@ -30,17 +38,54 @@ function add(parent,tag,text='',cls=''){
 }
 const states={working:['作業中','live'],queued:['着手待ち','wait'],retry:['自動復旧待ち','wait'],ci:['CI待ち','wait'],waiting:['返事待ち','wait'],idle:['待機中',''],stopped:['停止中','bad']}
 const issue=n=>'https://github.com/KazutakaYamane/loop-novel-site-clone/issues/'+n
-function notices(messages,actions,state){
- const count=actions.length
- document.title=(state==='stopped'?'【停止中】':'')+(count?'【要対応 '+count+'件】':'')+'開発ループ ｜ 小説投稿サイト'
- el('alerts').replaceChildren();el('actions').replaceChildren()
- for(const m of messages)add(el('alerts'),'div',m,'warning')
- el('needs').hidden=!count
- for(const a of actions){
-  const row=add(el('actions'),'div','','row')
-  add(row,'span',(a.id?'#'+a.id+'　':'')+a.text)
-  if(a.id)add(row,'a','Issue を開く').href=issue(a.id)
+function decisions(rows){
+ const items=rows.filter(r=>r.card)
+ const held=rows.filter(r=>r.research==='blocked')
+ const key=JSON.stringify([items.map(r=>r.card.key),held.map(r=>[r.id,r.reason])])
+ if(el('actions').dataset.key===key)return
+ el('actions').dataset.key=key
+ el('actions').replaceChildren()
+ el('needs').hidden=!items.length
+ for(const r of items){
+  const c=r.card, section=add(el('actions'),'article','','decision')
+  add(section,'a','#'+r.id+'　'+r.title).href=issue(r.id)
+  add(section,'h3',c.question)
+  add(section,'p',c.why)
+  if(c.request)add(section,'p',c.request,'request')
+  const list=add(section,'div','','options')
+  for(const [i,o] of c.options.entries()){
+   const code=String.fromCharCode(65+i)
+   const option=add(list,'div','','option')
+   add(option,'strong',code+'　'+o.label)
+   add(option,'p',o.effect)
+   const button=add(option,'button','回答をコピー')
+   button.onclick=async()=>{
+    const answer='#'+r.id+' '+code+'「'+o.label+'」で進めてください。'+o.effect+(c.request&&i===0?'\n'+c.request:'')
+    try{await navigator.clipboard.writeText(answer);button.textContent='コピー済み'}
+    catch{button.textContent=answer}
+   }
+  }
+  add(section,'small','メインチャットで選択するか、回答をコピーして送信してください。この画面の操作だけでは承認されません。')
+  if(c.detail){
+   const more=add(section,'details')
+   add(more,'summary','調査・作業報告を読む')
+   add(more,'p',c.detail)
+  }
  }
+ el('held').hidden=!held.length
+ el('heldTitle').textContent='資料不足などで保留　'+held.length+'件'
+ el('heldList').replaceChildren()
+ for(const r of held){
+  const item=add(el('heldList'),'div','','source')
+  add(item,'a','#'+r.id+'　'+r.title).href=issue(r.id)
+  add(item,'p',r.reason)
+ }
+}
+function notices(messages,actions,state){
+ const count=actions.filter(a=>a.id).length
+ document.title=(state==='stopped'?'【停止中】':'')+(count?'【要対応 '+count+'件】':'')+'開発ループ ｜ 小説投稿サイト'
+ el('alerts').replaceChildren()
+ for(const m of messages)add(el('alerts'),'div',m,'warning')
 }
 const groups=['調査待ち','計画中','着手待ち','作業中','CI・復旧待ち','対応待ち','完了']
 const researchNames={available:'詳細調査待ち',investigating:'調査中',blocked:'資料待ち',decision:'要件判断待ち',publishing:'発行中',issued:'実装へ移行',waiting:'依存待ち'}
@@ -65,6 +110,7 @@ function render(d){
  el('reason').textContent=d.reason
  el('stamp').textContent='最終の進行 '+stamp(d.progressed)+'　ローカル '+stamp(d.now)+'　GitHub '+stamp(d.fetched)+' JST'
  notices(d.alerts,d.actions,d.state)
+ decisions(d.rows)
  const expanded=new Set([...el('jobs').querySelectorAll('details[open]')].map(node=>node.dataset.issue))
  for(const id of ['counts','jobs','limits'])el(id).replaceChildren()
  last=d
@@ -85,7 +131,11 @@ function render(d){
   const row=add(el('jobs'),'div','','row'), info=add(row,'div')
   const link=add(info,'a','#'+r.id+'　'+r.title)
   link.href=issue(r.id)
-  if(r.reason)add(info,'p',r.reason)
+  if(r.card){
+   const link=add(info,'a',r.card.question)
+   link.href='#needs'
+   link.style.display='block'
+  }else if(r.reason)add(info,'p',r.reason)
   if(r.attempts!==undefined)add(info,'small','　CI試行 '+r.attempts+'回'+(r.restored?'　権限復旧 '+r.restored+'件':''))
   if(r.recovery)add(info,'p',r.recovery)
   if(r.mismatches)add(info,'small','修正要求 '+r.mismatches+'回　連続停滞 '+r.stalled+'回')
@@ -137,7 +187,7 @@ function render(d){
 }
 async function refresh(){
  try{render(await (await fetch('/status',{cache:'no-store'})).json())}
- catch{el('state').textContent='監視情報なし';el('state').className='bad';el('reason').textContent='';notices(['監視サービスに接続できないか、情報が古くなっています'],[])}
+ catch{decisions([]);el('state').textContent='監視情報なし';el('state').className='bad';el('reason').textContent='';notices(['監視サービスに接続できないか、情報が古くなっています'],[])}
 }
 refresh();setInterval(refresh,10000)
 </script>

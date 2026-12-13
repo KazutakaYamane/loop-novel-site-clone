@@ -7,6 +7,7 @@ import sys
 
 from agents import ROOT
 import fidelity
+import decisions
 import github as hub
 import plan
 from plan import require
@@ -59,7 +60,7 @@ def init(store):
 def save(store, n, status, reason, sig, payload=None, child=None):
     with store.db:
         store.db.execute("INSERT OR REPLACE INTO research VALUES(?,?,?,?,?,?)",
-                         (n, status, reason[:800], sig, json.dumps(payload, ensure_ascii=False), child))
+                         (n, status, reason[:4000] if status == "decision" else reason[:800], sig, json.dumps(payload, ensure_ascii=False), child))
     print(f"調査 #{n} {status} {reason[:120]}", flush=True)
 
 
@@ -86,6 +87,8 @@ def proposal(parent, result, screen, refs, deps):
         lines = (fidelity.SOURCES / match[1]).read_text().splitlines()
         require(int(match[2]) <= len(lines) and lines[int(match[2])-1].strip(), "根拠の行番号が不正")
     require(screen in result["refs"] and set(result["refs"]) <= set(refs), "参照画面が不足")
+    if screen == "public-work":
+        require("public-work-detail" in result["refs"], "詳細タブの参照が不足")
     files = result["files"]
     require(isinstance(files,list) and files and all(isinstance(f,str) and f.startswith(("backend/", "frontend/", "e2e/")) and not f.endswith("/**")
                           for f in files), "実装ファイルを個別に指定してください")
@@ -220,8 +223,15 @@ def research_next(store, items, invoke=None):
     repair = payload if old == sig and status == "investigating" and isinstance(payload, dict) else {}
     save(store,n,"investigating","資料と実装を照合中",sig,repair)
     budget = store.get(-n)
-    images = [fidelity.SOURCES / f"{screen}-{d}.png" for d in fidelity.DEVICES]
+    screens = [screen]
+    if screen == "public-work" and "public-work-detail" in refs:
+        screens.append("public-work-detail")
+    images = [fidelity.SOURCES / f"{s}-{d}.png" for s in screens for d in fidelity.DEVICES]
     data = dict(title=item["title"],body=item["body"],screen=screen,refs=refs,images=list(map(str,images)))
+    if screen == "public-work":
+        data["measurement"] = ("スマホは初期の目次と、詳細タブまたはボタンを押した後の詳細を別々に計測。"
+                               "public-work と public-work-detail の両方を参照し、PC の同時表示を維持。"
+                               "前後移動と目次復帰は既存 AC を確認し、タブ切替の不足だけを調査する。")
     if item["comments"]:
         comments = json.loads(hub.gh("issue","view",str(n),"--json","comments"))["comments"]
         data["owner"] = [c["body"] for c in comments if c["author"]["login"] == "KazutakaYamane"
@@ -233,7 +243,7 @@ def research_next(store, items, invoke=None):
             prompt += json.dumps(repair, ensure_ascii=False)
         result = invoke(store,budget,"plan",prompt,images=images)
         if result["status"] != "proposal":
-            save(store,n,"blocked" if result["status"]=="blocked" else "decision",result["report"],sig)
+            save(store,n,"blocked" if result["status"]=="blocked" else "decision",result["report"],sig,decisions.structured(result.get("decision")))
             return True
         try:
             row,body = proposal(n,result,screen,refs,deps)
@@ -255,7 +265,7 @@ def research_next(store, items, invoke=None):
 source の owner は次のとおり扱う。
 """ + OWNER_RULE + json.dumps(dict(source=data,proposal=row,images=list(map(str,pairs))),ensure_ascii=False), images=pairs)
     if review["status"] != "clean" or not review.get("report","").strip():
-        save(store,n,"blocked" if review["status"]=="blocked" else "decision",review.get("report") or "批評未完了",sig)
+        save(store,n,"blocked" if review["status"]=="blocked" else "decision",review.get("report") or "批評未完了",sig,decisions.structured(review.get("decision")))
         return True
     latest = hub.issues()
     require(latest[n]["updated_at"] == item["updated_at"] and source == fidelity.signature()
