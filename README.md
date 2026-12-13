@@ -105,7 +105,7 @@ VUS=50 DURATION=60s WARMUP=15s perf/k6/run.sh
 TARGET=api perf/k6/run.sh               # Laravel の公開 API だけ
 ```
 
-話ページは Next.js のサーバーにキャッシュされ、話の公開・作品の設定の保存・リセットの後に Laravel が捨てさせる([docs/adr/0035](docs/adr/0035-episode-page-cache.md))。
+話ページは Next.js のサーバーにキャッシュされ、話の公開・更新・取り下げ・作品の設定の保存・リセットの後に Laravel が捨てさせる([docs/adr/0035](docs/adr/0035-episode-page-cache.md))。
 
 ## チェックを手元で動かす
 

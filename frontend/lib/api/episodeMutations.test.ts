@@ -82,9 +82,9 @@ test("@AC-F4-7 a refused change says the episode cannot be edited", async () => 
 });
 
 test("a published episode cannot be saved again", async () => {
-  stubLaravel(() => Response.json({ message: "公開済みのエピソードは編集できません。" }, { status: 409 }));
+  stubLaravel(() => Response.json({ message: "このエピソードは公開済みです。画面を読み込み直してください。" }, { status: 409 }));
 
-  expect(await saveEpisode(5, 2, input)).toEqual({ ok: false, errors: { form: ["公開済みのエピソードは編集できません。"] } });
+  expect(await saveEpisode(5, 2, input)).toEqual({ ok: false, errors: { form: ["このエピソードは公開済みです。画面を読み込み直してください。"] } });
 });
 
 test("other failures ask to try again, and nothing is sent without a csrf token", async () => {

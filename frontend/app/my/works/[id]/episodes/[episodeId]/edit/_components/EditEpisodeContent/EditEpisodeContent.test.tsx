@@ -60,15 +60,16 @@ test("@AC-F4-2 the owner edits a draft from its saved content", async () => {
   expect(screen.getByRole("button", { name: "公開する" })).toBeEnabled();
 });
 
-test("a published episode is shown without an editor", async () => {
+test("@AC-F9174-1 the editor opens with the published content", async () => {
   episodeResponse = () => Response.json({ ...draft, status: "published", published_at: "2026-11-27T03:00:00+00:00" });
 
   render(await open("5", "2"));
 
   expect(screen.getByRole("heading", { level: 1, name: "第2話 つづき" })).toBeInTheDocument();
-  expect(screen.getByText("公開済みのエピソードは編集できません。")).toBeInTheDocument();
-  expect(screen.queryByLabelText("本文")).toBeNull();
-  expect(screen.getByRole("link", { name: "小説に戻る" })).toHaveAttribute("href", "/my/works/5");
+  expect(screen.getByLabelText("エピソードタイトル")).toHaveValue("第2話 つづき");
+  expect(screen.getByLabelText("本文")).toHaveValue("途中まで");
+  expect(screen.getByRole("button", { name: "更新する" })).toBeEnabled();
+  expect(screen.getByRole("button", { name: "下書きに戻す" })).toBeEnabled();
 });
 
 test("@AC-F4-7 another user's episode gets no editor", async () => {

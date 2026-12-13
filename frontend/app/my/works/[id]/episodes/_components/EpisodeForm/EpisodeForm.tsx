@@ -1,7 +1,14 @@
 "use client";
 
 import { type FormEvent, useState, useSyncExternalStore } from "react";
-import { createEpisode, publishEpisode, saveEpisode, type EpisodeSaveResult } from "@/lib/api/episodeMutations";
+import {
+  createEpisode,
+  publishEpisode,
+  saveEpisode,
+  unpublishEpisode,
+  updatePublishedEpisode,
+  type EpisodeSaveResult,
+} from "@/lib/api/episodeMutations";
 import type { Episode } from "@/lib/api/myEpisodes";
 import { navigateTo } from "@/lib/navigation";
 import { EpisodeRateLimitNotice } from "@/app/my/_components/EpisodeRateLimitNotice/EpisodeRateLimitNotice";
@@ -21,13 +28,14 @@ export function EpisodeForm({ workId, episode }: Props) {
   const [body, setBody] = useState(episode?.body ?? "");
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [sending, setSending] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [status, setStatus] = useState(episode?.status);
+  const [message, setMessage] = useState("");
   const [rateLimited, setRateLimited] = useState(false);
   const submitDisabled = !hydrated || sending;
 
   async function submit(send: () => Promise<EpisodeSaveResult>, onSuccess: (saved: Episode) => void) {
     setSending(true);
-    setSaved(false);
+    setMessage("");
     const result = await send();
     setSending(false);
     if (!result.ok) {
@@ -40,7 +48,7 @@ export function EpisodeForm({ workId, episode }: Props) {
     onSuccess(result.episode);
   }
 
-  function handleSaveDraft(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const input = { title, body };
     if (episode === undefined) {
@@ -50,9 +58,26 @@ export function EpisodeForm({ workId, episode }: Props) {
       );
       return;
     }
+    if (status === "published") {
+      void submit(
+        () => updatePublishedEpisode(workId, episode.id, input),
+        () => setMessage("エピソードを更新しました。"),
+      );
+      return;
+    }
     void submit(
       () => saveEpisode(workId, episode.id, input),
-      () => setSaved(true),
+      () => setMessage("下書きを保存しました。"),
+    );
+  }
+
+  function handleUnpublish(id: number) {
+    void submit(
+      () => unpublishEpisode(workId, id),
+      () => {
+        setStatus("draft");
+        setMessage("下書きに戻しました。");
+      },
     );
   }
 
@@ -65,22 +90,35 @@ export function EpisodeForm({ workId, episode }: Props) {
 
   function edit(update: () => void) {
     update();
-    setSaved(false);
+    setMessage("");
   }
 
   return (
-    <form className={styles.form} aria-label="エピソードの執筆" onSubmit={handleSaveDraft} noValidate>
+    <form className={styles.form} aria-label="エピソードの執筆" onSubmit={handleSubmit} noValidate>
       <div className={styles.toolbar}>
         <p role="status" className={styles.saved}>
-          {saved ? "下書きを保存しました。" : ""}
+          {message}
         </p>
-        <button className={styles.draft} type="submit" disabled={submitDisabled}>
-          下書き保存
-        </button>
-        {episode !== undefined && (
-          <button className={styles.publish} type="button" disabled={submitDisabled} onClick={() => handlePublish(episode.id)}>
-            公開する
-          </button>
+        {status === "published" && episode ? (
+          <>
+            <button className={styles.draft} type="button" disabled={submitDisabled} onClick={() => handleUnpublish(episode.id)}>
+              下書きに戻す
+            </button>
+            <button className={styles.publish} type="submit" disabled={submitDisabled}>
+              更新する
+            </button>
+          </>
+        ) : (
+          <>
+            <button className={styles.draft} type="submit" disabled={submitDisabled}>
+              下書き保存
+            </button>
+            {episode !== undefined && (
+              <button className={styles.publish} type="button" disabled={submitDisabled} onClick={() => handlePublish(episode.id)}>
+                公開する
+              </button>
+            )}
+          </>
         )}
       </div>
       <FormError messages={errors.form} />
