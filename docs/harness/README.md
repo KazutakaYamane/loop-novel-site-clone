@@ -263,6 +263,8 @@ guard は、`.github/workflows/guard.yml`、`ci.yml`、`ac-coverage.yml` の3か
 
 承認と回答は、オーナーのアカウントが書いたコメント(`<!-- loop:test-change-approval -->`、`<!-- loop:human-answer -->` の印)だけが効く。ループは GitHub App で動くので、ループが同じ形のコメントを書いても、CI の guard と `issues.py` は無視する。`ctl.sh` の判断のコマンドも、オーナーのアカウントでなければ断る。
 
+メインのチャットが自分で作った変更(監視画面や制御器の修正など)は、PR の必須 CI が通ってからマージする。保護されたファイルにも合否の基準にも触れない変更は、オーナーの一括許可により、毎回の確認なしでマージする。それ以外は内容を人間に確認する。範囲と手順は `.claude/skills/loop-operator` の「変更を main に反映する」にある。
+
 ## ファイルの配置
 
 | 場所 | 中身 | 書くのは |
