@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 
+CODEX_FLAGS = ("--disable", "apps", "--disable", "plugins")
+CODEX_SERVER = ("codex", *CODEX_FLAGS, "app-server")
 ASTRA = "gpt-6.3-astra"
 OPUS = "claude-opus-5-5"
 STATE = Path.home() / ".local/state/novel-loop-v2"
@@ -220,7 +222,7 @@ def _probe(effort):
 def check(effort):
     # low は常に必須。レビュー時には同じ一覧で high も確認する。
     required = {"low", effort}
-    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE,
+    with subprocess.Popen(CODEX_SERVER, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as server:
         try:
             rpc(server, 0, "initialize", {"clientInfo": {"name": "novel-loop", "version": "2"}})

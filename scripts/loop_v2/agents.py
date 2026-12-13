@@ -34,7 +34,7 @@ def command(model, effort, readonly):
             sys.path.pop(0)
         roots = [subprocess.check_output(["git", "rev-parse", *opts], text=True).strip()
                  for opts in (["--absolute-git-dir"], ["--path-format=absolute", "--git-common-dir"])]
-        return [*args, "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
+        return [*args, *quota.CODEX_FLAGS, "-c", f'model_reasoning_effort="{effort}"', "-c", 'approval_policy="never"',
                 "-c", "sandbox_workspace_write.writable_roots=" + json.dumps(roots),
                 "-c", "sandbox_workspace_write.network_access=true",
                 "-c", "shell_environment_policy.ignore_default_excludes=true",
