@@ -41,8 +41,8 @@ StandardError=append:$LOG
 "
     unit novel-loop-monitor "開発ループの監視画面と通知" 30s \
       "/usr/bin/python3 -B \"$ROOT/scripts/loop_v2/monitor.py\" --root \"$ROOT\" --log \"$LOG\""
-    # ログイン前でも WSL の起動だけで動かす。
-    loginctl enable-linger
+    # ログイン前でも WSL の起動だけで動かす。利用者を省くと、ログインセッションの外では失敗する。
+    loginctl enable-linger "$(id -un)"
     systemctl --user daemon-reload
     systemctl --user enable novel-loop novel-loop-monitor
     systemctl --user restart novel-loop-monitor
