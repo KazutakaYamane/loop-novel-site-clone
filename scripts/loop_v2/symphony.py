@@ -1,5 +1,6 @@
 """GitHub のキューを監視し、各 Issue の処理を独立したプロセスに割り当てる。"""
 import datetime
+import fcntl
 import hashlib
 import json
 import multiprocessing
@@ -228,7 +229,10 @@ def child(store_class, database, row, preferred, advance):
         require(job.get("workflow") == version() and job.get("source") == fidelity.signature(),
                 "作業中の手順・参照変更")
         os.environ["LOOP_APP_TOKEN_CACHE"] = str(database.parent / f"token-{n}.json")
-        advance(store, job, row, preferred)
+        # 保存段階だけでは、実行中と次の割り当て待ちを区別できない。終了時は OS が解放する。
+        with (database.parent / f"worker-{n}.lock").open("a") as worker:
+            fcntl.flock(worker, fcntl.LOCK_EX)
+            advance(store, job, row, preferred)
     except KeyboardInterrupt:
         raise SystemExit(130)
     except (Stop, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
