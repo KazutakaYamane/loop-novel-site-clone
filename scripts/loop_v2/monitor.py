@@ -22,7 +22,7 @@ ACTIVE = {"loop:retry", "loop:in-progress", "loop:ready", "loop:planned", "loop:
 
 
 def codex_windows():
-    with subprocess.Popen(["codex", "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    with subprocess.Popen(quota.CODEX_SERVER, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True) as server:
         try:
             quota.rpc(server, 0, "initialize", {"clientInfo": {"name": "novel-monitor", "version": "1"}})

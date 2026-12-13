@@ -11,8 +11,29 @@ GUIDANCE = """
 revise では report に加え、差異のある画面ごとに visuals に現状、参照、修正箇所を書く。
 位置・寸法の差は targets にも記載する。例 {"login-pc":{"#title":{"x":120,"y":250}}}。
 画像キーとセレクタは下記の実測値と同じものを使い、値は参照画像換算の CSS px。
-読み取れない値は省略。数値は進捗判定専用。改善中でも差異があれば revise を返す。
+読み取れない値は省略。数値は進捗判定専用。改善中でも差し戻し対象の差異があれば revise を返す。
 """
+FIRST = """
+画面の差異は全画像ペアを最後まで比較し、この回答ですべて挙げる。1件見つけた時点で打ち切らない。
+次回以降の比較では、今回の指摘の未解消と修正による悪化を中心に確認する。
+"""
+AGAIN = """
+この画面比較は2回目以降。画面の差異の扱いは次を優先する。previous は前回比較したコミットと結果。
+revise にする画面の差異は次に限る。前回の指摘の未解消、previous.head から HEAD までの変更で生じた差異と悪化、
+decisions でオーナーが求めた差異、AC の不成立、操作できない・内容を読めない不具合。
+それ以外に見つけた差異は revise の理由にせず、report に「残差」として画面・幅・位置を記載する。
+コード、機能、AC の確認範囲は変えない。
+"""
+
+
+def scope(job):
+    previous = job.get("compared")
+    return AGAIN + json.dumps({"previous": previous}, ensure_ascii=False) if previous else FIRST
+
+
+def record(job, head, result):
+    visuals = result.get("visuals")
+    job["compared"] = dict(head=head, report=result["report"], visuals=visuals if isinstance(visuals, dict) else {})
 
 
 def geometry(images):

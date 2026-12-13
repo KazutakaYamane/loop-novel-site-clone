@@ -113,7 +113,8 @@ def evidence(row, ui):
     urls = set()
     artifacts = {}
     for job in current(row["statusCheckRollup"]):
-        if job.get("workflowName") not in REQUIRED:
+        # AC coverage は PR 本文の編集でも起動する。載せると本文の更新と再実行が終わらなくなる。
+        if job.get("workflowName") not in REQUIRED.keys() - {"AC coverage"}:
             continue
         url = job["detailsUrl"].split("/job/")[0]
         urls.add(url)
