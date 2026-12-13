@@ -132,6 +132,7 @@
 @media (max-width: 767px) {
   .main {
     grid-template-columns: 100%;
+    align-content: start;
   }
 
   .primary {
@@ -156,19 +157,48 @@
     padding: 16px 0;
   }
 
+  [data-details="false"] + .details,
+  .primary:has([data-details="true"]) + .contents,
+  .details h2,
+  .contents h2 {
+    display: none;
+  }
+
   .details {
-    margin: 0 16px 16px;
+    margin: 8px 16px 16px;
   }
 
   .details dl {
+    display: grid;
+    row-gap: 8px;
     width: 380px;
   }
 
   .details dl > div {
     grid-template-columns: 158px 1fr;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .details dt {
+    display: flex;
+    align-self: start;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .details dt::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--color-border);
+  }
+
+  .contents ol {
+    background: var(--color-contents-background);
   }
 
   .contents {
-    padding: 16px 0 48px;
+    padding: 0 0 48px;
   }
 }
