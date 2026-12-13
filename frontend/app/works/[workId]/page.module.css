@@ -169,11 +169,33 @@
   }
 
   .details dl {
+    display: grid;
+    row-gap: 8px;
     width: 380px;
   }
 
   .details dl > div {
     grid-template-columns: 158px 1fr;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .details dt {
+    display: flex;
+    align-self: start;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .details dt::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--color-border);
+  }
+
+  .contents ol {
+    background: var(--color-contents-background);
   }
 
   .contents {
