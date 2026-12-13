@@ -44,7 +44,8 @@ def command(model, effort, readonly):
     hook = shlex.join([sys.executable, "-I", str(POLICY / "guard-hook.py")])
     settings = {"hooks": {"PreToolUse": [{"matcher": "Edit|Write|MultiEdit|NotebookEdit|Bash|Read|Grep|Glob",
                                          "hooks": [{"type": "command", "command": hook}]}]}}
-    return ["claude", "-p", "--model", model, "--effort", effort, "--verbose",
+    # 利用者のアカウントに接続した Gmail 等のツールを渡さない。--tools の指定時は全定義が毎回の入力に載る。
+    return ["claude", "-p", "--strict-mcp-config", "--model", model, "--effort", effort, "--verbose",
             "--output-format", "stream-json", "--settings", json.dumps(settings),
             "--permission-mode", "auto", "--max-budget-usd", os.environ["LOOP_BUDGET"],
             *(["--tools", "Read,Grep,Glob"] if readonly else [])]

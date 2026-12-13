@@ -171,7 +171,7 @@ def candidates(store, items, config, running, readonly=False):
             if phase == "replan" and not readonly:
                 require(row != job["issue"], "再計画内容が未変更")
                 job.update(issue=row, replans=0, differences=[], last_mismatch_tree=None)
-                for key in ("strategy", "recovery", "targets", "comparisons", "stalled"):
+                for key in ("strategy", "recovery", "targets", "comparisons", "stalled", "compared"):
                     job.pop(key, None)
                 store.save(job, "claim")
             queue.append((job, row))
